@@ -35,7 +35,7 @@ Each spoken turn is a single request to one Lambda:
 
 1. The browser records audio and downsamples it to 16 kHz PCM, the format Transcribe streaming takes directly.
 2. **Amazon Transcribe streaming** turns her Tamil (or Hindi, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati, Malayalam) into text in about the length of the clip. If streaming fails, it falls back to a batch job. A **custom vocabulary** teaches it Tamil festival words. Before we added it, Pongal was heard as கொங்கை and came out as "Congo".
-3. **Amazon Translate** translates it, with **custom terminology** for festival words. Without it, "கோலம்" (kolam) came out as "ball".
+3. **Translation by a frontier language model.** Amazon Translate was our first engine, but on everyday Tamil it was not good enough for a grandmother's stories: "draw a kolam" came out as "put a ball", "moong dal" as "moss", and "sakkarai pongal" as "Pongal puddle". Custom terminology helped only a little. Every direction now goes through a language model with a festival glossary. The code tries **Amazon Bedrock** first; Bedrock isn't enabled on our account, so the live demo uses OpenAI `gpt-5.4-mini`, then `gpt-4.1-mini`. **Amazon Translate** with our custom terminology is the last fallback, so a turn never fails. We benchmarked four models on her real sentences before picking one: all were correct, and `gpt-5.4-mini` answers in about 1.5 s.
 4. **Amazon Polly** (Kajal, neural) speaks Hindi and Indian English. Polly has no Tamil, Kannada or Marathi voice, so those are spoken with OpenAI TTS.
 5. **Story titles.** Each of her answers gets a short chapter title for the storybook. The code tries **Amazon Bedrock** (Nova Lite) first. On our account Bedrock returned "Operation not allowed" (model access wasn't enabled in time), so the live demo's titles come from OpenAI `gpt-4o-mini` as a fallback.
 6. **Amazon S3** keeps her original recording and the spoken translation, privately, served by presigned links.
@@ -49,7 +49,7 @@ Where each AWS service is used:
 - **Polly:** `text_to_speech`.
 - **Bedrock, Nova Lite, with an OpenAI fallback:** `story_title`.
 - **Transcribe custom vocabulary:** `scripts/create_vocabulary.py`.
-- **Translate custom terminology:** `terminology`.
+- **Translation:** `translate_text` (language model, falling back to Amazon Translate with the custom terminology in `terminology`).
 - **S3:** `template.yaml`, `Recordings`.
 - **DynamoDB:** `template.yaml`, `Turns` (partition key = gathering, sort key = time), plus the cost meter.
 - **SSM Parameter Store:** the OpenAI key as a SecureString.

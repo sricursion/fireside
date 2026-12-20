@@ -8,6 +8,7 @@ One Lambda behind a Function URL:
 import base64
 import json
 import os
+import re
 import time
 import urllib.request
 import uuid
@@ -136,10 +137,7 @@ def charge(usd):
 def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     # Translate $15 per million characters; Polly neural $16 per million (translation runs about 2x longer).
     charge(len(heard) * 15e-6 + len(heard) * 2 * 16e-6)
-    # Only when the elder's language is the source: used English -> Tamil it overrode normal words.
-    names = [n for n in (terminology(src),) if n]
-    said = translate.translate_text(Text=heard, SourceLanguageCode=src, TargetLanguageCode=dst,
-                                    **({"TerminologyNames": names} if names else {}))["TranslatedText"]
+    said = translate_text(heard, src, dst)
 
     out_key, voice = None, LANGS[dst][1]
     mp3 = text_to_speech(said, dst, slow=speaker.startswith("young:"))  # slower when the elder listens
@@ -149,7 +147,7 @@ def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     else:
         voice = None
 
-    title = story_title(said) if speaker.startswith("elder:") and kind == "talk" else ""
+    title = story_title(said, dst) if speaker.startswith("elder:") and kind == "talk" else ""
 
     item = {
         "sid": sid, "tid": tid, "speaker": speaker, "src": src, "dst": dst,
@@ -160,11 +158,81 @@ def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     return _public(item)
 
 
-TITLE_PROMPT = ("You title chapters of a family storybook. Reply with only a warm title of 3 to 6 words, "
-                "in the same language as the story, no quotes, no trailing full stop.")
+LANG_NAMES = {"en": "English", "hi": "Hindi", "ta": "Tamil", "kn": "Kannada", "mr": "Marathi", "bn": "Bengali",
+              "te": "Telugu", "pa": "Punjabi", "gu": "Gujarati", "ml": "Malayalam"}
+LLM_MODELS = [m for m in os.environ.get("LLM_MODELS", "gpt-5.4-mini,gpt-4.1-mini").split(",") if m]
 
 
-def story_title(text):
+def translate_text(text, src, dst):
+    """Elder's speech -> English/Hindi.
+
+    For Tamil and the other regional languages, Amazon Translate mistranslated everyday festival and
+    kitchen words ("moong dal" -> "moss", "draw a kolam" -> "put a ball"), so those go through a
+    language model with a glossary: Amazon Bedrock first, OpenAI if Bedrock isn't enabled, and
+    Amazon Translate (with our custom terminology) as the final fallback, so a turn never fails.
+    """
+    if src == "en" or src == "hi" and dst == "en":
+        who = "a grandchild speaking to a grandparent" if src == "en" else "a family member at a festive gathering"
+        prompt = (f"Translate this {LANG_NAMES[src]} speech from {who} into natural, warm, respectful spoken "
+                  f"{LANG_NAMES[dst]}, the way a family really talks. Keep the meaning exact. Reply with only the translation.")
+    else:
+        prompt = (f"Translate this {LANG_NAMES[src]} speech, transcribed from a grandparent at a family gathering, into "
+                  f"natural spoken {LANG_NAMES[dst]}. Keep it faithful and warm, keep her tense (she is often telling a "
+                  "memory), and keep Indian festival and food words the way Indian families say them in English: "
+                  "kolam, Pongal, sakkarai pongal, moong dal, jaggery, ghee, diya, rangoli, Paati, Thatha. "
+                  "Reply with only the translation.")
+    out = llm(prompt, text, max_tokens=400)
+    if out and dst == "en":
+        out = re.sub(r"[\u0900-\u0DFF]+", "", out)  # guard: no stray Indic letters left inside English words
+    if out:
+        return out
+    names = [n for n in (terminology(src),) if n]  # only from the elder's language: the other way it overrode words
+    return translate.translate_text(Text=text, SourceLanguageCode=src, TargetLanguageCode=dst,
+                                    **({"TerminologyNames": names} if names else {}))["TranslatedText"]
+
+
+def llm(system, text, max_tokens=60):
+    """Amazon Bedrock (Nova Lite) first; OpenAI gpt-4o-mini if Bedrock isn't enabled on the account."""
+    global _bedrock_blocked
+    try:
+        if _bedrock_blocked:
+            raise RuntimeError("Bedrock not enabled on this account (cached)")
+        r = bedrock.converse(modelId=BEDROCK_MODEL, system=[{"text": system}],
+                             messages=[{"role": "user", "content": [{"text": text[:3000]}]}],
+                             inferenceConfig={"maxTokens": max_tokens, "temperature": 0.3})
+        print("llm via bedrock")
+        return r["output"]["message"]["content"][0]["text"].strip()
+    except Exception as e:
+        if "not allowed" in str(e) or "AccessDenied" in type(e).__name__:
+            _bedrock_blocked = True  # don't pay a wasted round trip on every turn
+        print("bedrock unavailable:", type(e).__name__, str(e)[:100])
+    key = openai_key()
+    if not key:
+        return ""
+    for model in LLM_MODELS:  # strongest fast model first, then a fallback
+        body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": text[:3000]}]}
+        if model.startswith("gpt-5"):
+            body.update(max_completion_tokens=max_tokens, reasoning_effort="none")
+        else:
+            body.update(max_tokens=max_tokens, temperature=0.3)
+        try:
+            req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(body).encode(), method="POST",
+                                         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=12) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"].strip()
+            if out:
+                print("llm via", model)
+                return out
+        except Exception as e:
+            print(f"{model} unavailable:", type(e).__name__)
+    return ""
+
+
+TITLE_PROMPT = ("You title chapters of a family storybook. Reply with only a warm title of 3 to 6 words "
+                "in {lang}, no quotes, no trailing full stop.")
+
+
+def story_title(text, lang="en"):
     """A short storybook heading for one of the elder's answers.
 
     Tries Amazon Bedrock (Nova Lite) first; if Bedrock isn't enabled on the account,
@@ -176,41 +244,21 @@ def story_title(text):
         charge(0.0005)
     except ValueError:
         return ""  # over budget: skip the title, keep the story
-    out = ""
-    try:
-        r = bedrock.converse(
-            modelId=BEDROCK_MODEL,
-            system=[{"text": TITLE_PROMPT}],
-            messages=[{"role": "user", "content": [{"text": text[:1500]}]}],
-            inferenceConfig={"maxTokens": 24, "temperature": 0.4},
-        )
-        out = r["output"]["message"]["content"][0]["text"]
-        print("title via bedrock")
-    except Exception as e:
-        print("bedrock title unavailable:", type(e).__name__, str(e)[:120])
-        key = openai_key()
-        if key:
-            try:
-                body = json.dumps({"model": "gpt-4o-mini", "max_tokens": 24, "temperature": 0.4, "messages": [
-                    {"role": "system", "content": TITLE_PROMPT}, {"role": "user", "content": text[:1500]}]}).encode()
-                req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=body, method="POST",
-                                             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=8) as r:
-                    out = json.loads(r.read())["choices"][0]["message"]["content"]
-                print("title via openai")
-            except Exception as e2:
-                print("no story title:", type(e2).__name__)
+    out = llm(TITLE_PROMPT.format(lang=LANG_NAMES.get(lang, "English")), text[:1500], max_tokens=24)
     return out.strip().strip('"').rstrip(".")[:80]
 
 
 # Festival words Amazon Translate gets wrong without help ("kolam" came back as "ball").
 TERMS = {
-    "ta": [("கோலம்", "kolam"), ("கோலங்கள்", "kolams"), ("பொங்கல்", "Pongal"), ("சர்க்கரை பொங்கல்", "sakkarai pongal"),
+    "ta": [("கோலம்", "kolam"), ("கோலங்கள்", "kolams"), ("சர்க்கரை பொங்கல்", "sakkarai pongal"),
+           ("சர்க்கரைப் பொங்கல்", "sakkarai pongal"), ("பாசிப் பருப்பு", "moong dal"), ("பாசி பருப்பு", "moong dal"),
+           ("பாசிப் பருப்பையும்", "moong dal"), ("பாசி பருப்பையும்", "moong dal"), ("வெல்லம்", "jaggery"),
            ("பாட்டி", "Paati"), ("தாத்தா", "Thatha"), ("முறுக்கு", "murukku"), ("பாயசம்", "payasam")],
     "hi": [("रंगोली", "rangoli"), ("लड्डू", "laddoos"), ("दिये", "diyas"), ("दीये", "diyas"), ("नानी", "Nani"),
            ("दादी", "Dadi"), ("लोहड़ी", "Lohri"), ("गुझिया", "gujiya")],
 }
 _terms_ready = {}
+_bedrock_blocked = False
 
 
 def terminology(lang):

@@ -59,6 +59,7 @@ def pcm(seconds):
 
 class FiresideTest(unittest.TestCase):
     def setUp(self):
+        app._bedrock_blocked = False
         self.table = FakeTable()
         self.s3 = mock.Mock()
         self.s3.generate_presigned_url.side_effect = lambda op, Params, ExpiresIn: f"https://s3/{Params['Key']}"
@@ -68,7 +69,11 @@ class FiresideTest(unittest.TestCase):
         self.translate.translate_text.side_effect = lambda Text, SourceLanguageCode, TargetLanguageCode, **kw: {
             "TranslatedText": f"[{TargetLanguageCode}] {Text}"}
         self.bedrock = mock.Mock()
-        self.bedrock.converse.return_value = {"output": {"message": {"content": [{"text": "Kolam at dawn."}]}}}
+        def converse(**kw):  # titles get a title; translations get a recognisable translation
+            sys_text = kw["system"][0]["text"]
+            out = "Kolam at dawn." if "title" in sys_text else "LLM: On Pongal morning we woke early and drew a big kolam together."
+            return {"output": {"message": {"content": [{"text": out}]}}}
+        self.bedrock.converse.side_effect = converse
         patches = [
             mock.patch.object(app, "table", self.table), mock.patch.object(app, "s3", self.s3),
             mock.patch.object(app, "polly", self.polly), mock.patch.object(app, "translate", self.translate),
@@ -92,7 +97,7 @@ class FiresideTest(unittest.TestCase):
     def test_elder_turn_end_to_end(self):
         code, t = self.call("POST", "/api/turn", {"sid": "g1", "src": "ta", "dst": "en", "speaker": "elder:Paati", "audio": pcm(3)})
         self.assertEqual(code, 200, t)
-        self.assertTrue(t["said"].startswith("[en] "))
+        self.assertTrue(t["said"].startswith("LLM: "))                # Tamil goes through the language model
         self.assertEqual(t["title"], "Kolam at dawn")            # Bedrock title, trailing full stop removed
         self.assertTrue(t["original_audio"].endswith("-said.wav"))  # her voice kept as WAV
         self.assertTrue(t["translated_audio"].endswith(".mp3"))     # English spoken by Polly
@@ -146,6 +151,8 @@ class FiresideTest(unittest.TestCase):
     def test_tamil_uses_custom_terminology(self):
         app._terms_ready.clear()
         self.call("POST", "/api/turn", {"sid": "g3", "src": "ta", "dst": "en", "audio": pcm(2)})
+        self.bedrock.converse.side_effect = RuntimeError("Operation not allowed")  # no LLM: Amazon Translate fallback
+        self.call("POST", "/api/turn", {"sid": "g3", "src": "ta", "dst": "en", "audio": pcm(2)})
         self.assertEqual(self.translate.translate_text.call_args.kwargs.get("TerminologyNames"), ["fireside-ta"])
         csv = self.translate.import_terminology.call_args.kwargs["TerminologyData"]["File"].decode()
         self.assertIn("கோலம்,kolam", csv)
@@ -165,6 +172,23 @@ class FiresideTest(unittest.TestCase):
         self.assertEqual(code, 200, t)
         batch.assert_called_once()
         self.assertIn("batch words", t["said"])
+
+    def test_every_direction_uses_the_language_model(self):
+        code, t = self.call("POST", "/api/turn", {"sid": "g5", "src": "hi", "dst": "en", "audio": pcm(2)})
+        self.assertTrue(t["said"].startswith("LLM: "))
+        code, t = self.call("POST", "/api/say", {"sid": "g5", "src": "en", "dst": "ta", "speaker": "young:Me", "text": "Hello Paati"})
+        self.assertTrue(t["said"].startswith("LLM: "))
+
+    def test_stray_indic_letters_removed_from_english(self):
+        self.bedrock.converse.side_effect = lambda **kw: {"output": {"message": {"content": [{"text": "Ammா drew a kolam"}]}}}
+        code, t = self.call("POST", "/api/turn", {"sid": "g7", "src": "ta", "dst": "en", "audio": pcm(2)})
+        self.assertEqual(t["said"], "Amm drew a kolam")
+
+    def test_translation_never_fails_without_a_model(self):
+        self.bedrock.converse.side_effect = RuntimeError("Operation not allowed")
+        code, t = self.call("POST", "/api/say", {"sid": "g6", "src": "en", "dst": "hi", "speaker": "young:Me", "text": "Hello Nani"})
+        self.assertEqual(code, 200)
+        self.assertTrue(t["said"].startswith("[hi] "))           # Amazon Translate fallback
 
 
 if __name__ == "__main__":
