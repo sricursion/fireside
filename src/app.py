@@ -1,0 +1,316 @@
+"""Fireside: a festive family translator.
+
+One Lambda behind a Function URL:
+  GET  /                 the web app
+  POST /api/turn         one spoken turn -> transcript, translation, spoken translation
+  GET  /api/session      every turn of a gathering (the keepsake)
+"""
+import base64
+import json
+import os
+import time
+import urllib.request
+import uuid
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.config import Config
+
+BUCKET = os.environ["BUCKET"]
+TABLE = os.environ["TABLE"]
+OPENAI_PARAM = os.environ.get("OPENAI_PARAM", "")
+BUDGET_USD = float(os.environ.get("BUDGET_USD", "12"))
+
+s3 = boto3.client("s3")
+transcribe = boto3.client("transcribe")
+translate = boto3.client("translate")
+polly = boto3.client("polly")
+ssm = boto3.client("ssm")
+bedrock = boto3.client("bedrock-runtime", config=Config(read_timeout=8, connect_timeout=3, retries={"max_attempts": 1}))
+BEDROCK_MODEL = os.environ.get("BEDROCK_MODEL", "apac.amazon.nova-lite-v1:0")
+table = boto3.resource("dynamodb").Table(TABLE)
+
+# code -> (Transcribe language code, how we speak it)
+# Polly has Indian voices only for Hindi and Indian English.
+# OpenAI TTS lists Tamil, Kannada and Marathi. The rest are text only.
+LANGS = {
+    "en": ("en-IN", "polly"),
+    "hi": ("hi-IN", "polly"),
+    "ta": ("ta-IN", "openai"),
+    "kn": ("kn-IN", "openai"),
+    "mr": ("mr-IN", "openai"),
+    "bn": ("bn-IN", None),
+    "te": ("te-IN", None),
+    "pa": ("pa-IN", None),
+    "gu": ("gu-IN", None),
+    "ml": ("ml-IN", None),
+}
+
+_openai_key = None
+HERE = os.path.dirname(__file__)
+
+
+def handler(event, _context):
+    method = event.get("requestContext", {}).get("http", {}).get("method", "GET")
+    path = event.get("rawPath", "/")
+    try:
+        if method == "GET" and path == "/":
+            with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
+                return {"statusCode": 200, "headers": {"content-type": "text/html; charset=utf-8"}, "body": f.read()}
+        if method == "POST" and path == "/api/turn":
+            return _json(200, turn(_body(event)))
+        if method == "POST" and path == "/api/say":
+            return _json(200, say(_body(event)))
+        if method == "GET" and path == "/api/session":
+            sid = (event.get("queryStringParameters") or {}).get("sid", "")
+            return _json(200, {"turns": session(sid)})
+        return _json(404, {"error": "not found"})
+    except ValueError as e:
+        return _json(400, {"error": str(e)})
+    except Exception as e:  # surface the reason in the UI instead of a blank 502
+        print("ERROR", repr(e))
+        return _json(500, {"error": str(e)[:300]})
+
+
+def turn(req):
+    sid = _clean(req.get("sid"))
+    src, dst = req.get("src"), req.get("dst")
+    speaker = req.get("speaker", "")[:40]
+    if src not in LANGS or dst not in LANGS or src == dst:
+        raise ValueError("pick two different supported languages")
+    # The browser sends raw 16 kHz mono 16-bit PCM, which Transcribe streaming takes directly.
+    pcm = base64.b64decode(req.get("audio", ""))
+    if not 8000 < len(pcm) < 4_000_000:
+        raise ValueError("recording is too short or longer than two minutes")
+    # Transcribe streaming: $0.024 a minute, billed with a 15-second minimum.
+    charge(max(len(pcm) / 32000, 15) / 60 * 0.024)
+
+    tid = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+    src_key = f"sessions/{sid}/{tid}-said.wav"
+    s3.put_object(Bucket=BUCKET, Key=src_key, Body=_wav(pcm), ContentType="audio/wav")
+
+    t0 = time.time()
+    try:
+        heard, stt = stream_to_text(pcm, LANGS[src][0]), "streaming"
+    except Exception as e:  # streaming not available: fall back to a batch job
+        print("streaming failed, using batch:", repr(e))
+        heard, stt = speech_to_text(src_key, LANGS[src][0], "wav", tid), "batch"
+    print(f"stt={stt} lang={src} secs={time.time() - t0:.1f}")
+    if not heard:
+        raise ValueError("couldn't hear anything, try again a little closer")
+    return _finish(sid, tid, speaker, src, dst, heard, src_key, req.get("kind", "talk"))
+
+
+def say(req):
+    """A tapped question card: translate it and speak it to the elder, no microphone."""
+    sid = _clean(req.get("sid"))
+    src, dst = req.get("src"), req.get("dst")
+    text = (req.get("text") or "").strip()[:300]
+    if src not in LANGS or dst not in LANGS or src == dst or not text:
+        raise ValueError("bad question card")
+    tid = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+    return _finish(sid, tid, req.get("speaker", "")[:40], src, dst, text, "", "question")
+
+
+def charge(usd):
+    """App-level cost meter. Refuses work once the estimated AWS spend reaches BUDGET_USD.
+
+    One atomic counter in DynamoDB, so it holds across concurrent Lambdas.
+    """
+    try:
+        table.update_item(
+            Key={"sid": "_meter", "tid": "total"},
+            UpdateExpression="ADD usd :x",
+            ConditionExpression="attribute_not_exists(usd) OR usd < :cap",
+            ExpressionAttributeValues={":x": Decimal(str(round(usd, 6))), ":cap": Decimal(str(BUDGET_USD))},
+        )
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        raise ValueError("this demo has used its translation budget for the week")
+
+
+def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
+    # Translate $15 per million characters; Polly neural $16 per million (translation runs about 2x longer).
+    charge(len(heard) * 15e-6 + len(heard) * 2 * 16e-6)
+    said = translate.translate_text(Text=heard, SourceLanguageCode=src, TargetLanguageCode=dst)["TranslatedText"]
+
+    out_key, voice = None, LANGS[dst][1]
+    mp3 = text_to_speech(said, dst)
+    if mp3:
+        out_key = f"sessions/{sid}/{tid}-translated.mp3"
+        s3.put_object(Bucket=BUCKET, Key=out_key, Body=mp3, ContentType="audio/mpeg")
+    else:
+        voice = None
+
+    title = story_title(said) if speaker.startswith("elder:") and kind == "talk" else ""
+
+    item = {
+        "sid": sid, "tid": tid, "speaker": speaker, "src": src, "dst": dst,
+        "heard": heard, "said": said, "src_key": src_key, "out_key": out_key or "",
+        "voice": voice or "", "kind": kind, "title": title, "at": Decimal(int(time.time())),
+    }
+    table.put_item(Item=item)
+    return _public(item)
+
+
+def story_title(text):
+    """A short storybook heading for one of the elder's answers (Amazon Bedrock, Nova Lite).
+
+    Optional: if Bedrock isn't available the storybook simply has no headings.
+    """
+    if len(text) < 40:
+        return ""
+    try:
+        charge(0.0005)
+        r = bedrock.converse(
+            modelId=BEDROCK_MODEL,
+            system=[{"text": "You title chapters of a family storybook. Reply with only a warm title of 3 to 6 words, "
+                             "in the same language as the story, no quotes, no trailing full stop."}],
+            messages=[{"role": "user", "content": [{"text": text[:1500]}]}],
+            inferenceConfig={"maxTokens": 24, "temperature": 0.4},
+        )
+        out = r["output"]["message"]["content"][0]["text"].strip().strip('"').rstrip(".")
+        return out[:80]
+    except ValueError:
+        return ""  # over budget: skip the title, keep the story
+    except Exception as e:
+        print("no story title:", type(e).__name__, str(e)[:120])
+        return ""
+
+
+def stream_to_text(pcm, lang_code):
+    """Amazon Transcribe streaming: text back in about the length of the clip."""
+    import asyncio
+    from amazon_transcribe.client import TranscribeStreamingClient
+
+    async def run():
+        client = TranscribeStreamingClient(region=os.environ.get("AWS_REGION", "ap-south-1"))
+        stream = await client.start_stream_transcription(
+            language_code=lang_code, media_sample_rate_hz=16000, media_encoding="pcm")
+        finals = []
+
+        async def write():
+            chunk = 3200  # 100 ms of audio
+            for i in range(0, len(pcm), chunk):
+                await stream.input_stream.send_audio_event(audio_chunk=pcm[i:i + chunk])
+                await asyncio.sleep(0.02)  # faster than real time, but not a flood
+            await stream.input_stream.end_stream()
+
+        async def read():
+            async for event in stream.output_stream:
+                for r in event.transcript.results:
+                    if not r.is_partial and r.alternatives:
+                        finals.append(r.alternatives[0].transcript)
+
+        await asyncio.wait_for(asyncio.gather(write(), read()), timeout=60)
+        return " ".join(finals).strip()
+
+    return asyncio.run(run())
+
+
+def _wav(pcm, rate=16000):
+    import struct
+    return (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " +
+            struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) +
+            b"data" + struct.pack("<I", len(pcm)) + pcm)
+
+
+def speech_to_text(key, lang_code, fmt, tid):
+    job = f"fireside-{tid}"
+    transcribe.start_transcription_job(
+        TranscriptionJobName=job,
+        LanguageCode=lang_code,
+        MediaFormat=fmt,
+        Media={"MediaFileUri": f"s3://{BUCKET}/{key}"},
+        OutputBucketName=BUCKET,
+        OutputKey=f"transcripts/{job}.json",
+    )
+    deadline = time.time() + 50
+    while time.time() < deadline:
+        status = transcribe.get_transcription_job(TranscriptionJobName=job)["TranscriptionJob"]
+        state = status["TranscriptionJobStatus"]
+        if state == "COMPLETED":
+            doc = json.loads(s3.get_object(Bucket=BUCKET, Key=f"transcripts/{job}.json")["Body"].read())
+            return doc["results"]["transcripts"][0]["transcript"].strip()
+        if state == "FAILED":
+            raise RuntimeError("transcription failed: " + status.get("FailureReason", "unknown"))
+        time.sleep(1)
+    raise RuntimeError("transcription took too long")
+
+
+def text_to_speech(text, lang):
+    engine = LANGS[lang][1]
+    if engine == "polly":
+        # Kajal is bilingual: Indian English and Hindi, neural engine.
+        r = polly.synthesize_speech(
+            Text=text, VoiceId="Kajal", Engine="neural", OutputFormat="mp3",
+            LanguageCode="hi-IN" if lang == "hi" else "en-IN",
+        )
+        return r["AudioStream"].read()
+    if engine == "openai":
+        key = openai_key()
+        if not key:
+            return None
+        body = json.dumps({
+            "model": "gpt-4o-mini-tts", "voice": "coral", "input": text,
+            "instructions": "Speak warmly and slowly, like family talking at a festive gathering.",
+        }).encode()
+        req = urllib.request.Request(
+            "https://api.openai.com/v1/audio/speech", data=body, method="POST",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return r.read()
+    return None
+
+
+def openai_key():
+    global _openai_key
+    if _openai_key is None:
+        _openai_key = ""
+        if OPENAI_PARAM:
+            try:
+                _openai_key = ssm.get_parameter(Name=OPENAI_PARAM, WithDecryption=True)["Parameter"]["Value"]
+            except Exception as e:
+                print("no OpenAI key:", type(e).__name__)
+    return _openai_key
+
+
+def session(sid):
+    sid = _clean(sid)
+    items = table.query(
+        KeyConditionExpression=Key("sid").eq(sid)
+    )["Items"]
+    return [_public(i) for i in items]
+
+
+def _public(item):
+    def url(key):
+        if not key:
+            return None
+        return s3.generate_presigned_url("get_object", Params={"Bucket": BUCKET, "Key": key}, ExpiresIn=86400)
+
+    return {
+        "tid": item["tid"], "speaker": item["speaker"], "src": item["src"], "dst": item["dst"],
+        "heard": item["heard"], "said": item["said"], "voice": item.get("voice") or None,
+        "kind": item.get("kind", "talk"), "title": item.get("title", ""),
+        "original_audio": url(item["src_key"]), "translated_audio": url(item.get("out_key")),
+    }
+
+
+def _clean(sid):
+    sid = "".join(c for c in (sid or "") if c.isalnum() or c in "-_")[:40]
+    if not sid:
+        raise ValueError("missing gathering id")
+    return sid
+
+
+def _body(event):
+    raw = event.get("body") or "{}"
+    if event.get("isBase64Encoded"):
+        raw = base64.b64decode(raw).decode()
+    return json.loads(raw)
+
+
+def _json(code, obj):
+    return {"statusCode": code, "headers": {"content-type": "application/json"}, "body": json.dumps(obj, ensure_ascii=False)}

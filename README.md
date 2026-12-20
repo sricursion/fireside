@@ -1,0 +1,81 @@
+# Fireside
+
+Hear your grandparents' stories this holiday, in any language, and keep every one.
+
+![Fireside on AWS](docs/architecture.svg)
+
+## Who it's for, and why this season
+
+Priya grew up in Bangalore and speaks English. Her Paati speaks Tamil. Every Pongal, and at every winter wedding, the family is in one room. Priya and Paati smile at each other and say very little. Paati has sixty years of stories, recipes and songs, and nobody in the next generation can follow them.
+
+The winter festival season (Pongal, Christmas, Lohri, Sankranti, the wedding season) is the one time of year the generations are under the same roof. Fireside makes that time count.
+
+## What it does
+
+Fireside sits on one phone between them.
+
+1. **Ask.** Priya taps a question card, such as "What did your family cook for Pongal?" The cards follow the occasion she picked. Fireside asks Paati in Tamil, out loud.
+2. **Listen.** Paati taps her own button, which says "பேச தட்டவும்" ("tap to speak") in her script, and answers in Tamil. A few seconds later Priya reads and hears it in English.
+3. **Keep.** Every answer is saved with Paati's own recording. At the end of the evening there is a storybook, "Paati's Pongal stories". Each chapter is titled, holds her words in Tamil with the English translation, and has a button to hear her tell it. One tap sends it to family on WhatsApp, and it prints to PDF.
+
+What makes it more than a translator: the conversation becomes a keepsake. Translation apps forget the moment it ends. Fireside keeps her voice.
+
+## How it's built on AWS
+
+Each spoken turn is a single request to one Lambda:
+
+1. The browser records audio and downsamples it to 16 kHz PCM, the format Transcribe streaming takes directly.
+2. **Amazon Transcribe streaming** turns her Tamil (or Hindi, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati, Malayalam) into text in about the length of the clip. If streaming fails, it falls back to a batch job.
+3. **Amazon Translate** translates it.
+4. **Amazon Polly** (Kajal, neural) speaks Hindi and Indian English. Polly has no Tamil, Kannada or Marathi voice, so those are spoken with OpenAI TTS.
+5. **Amazon Bedrock** (Nova Lite) writes a short title for each of her stories for the storybook.
+6. **Amazon S3** keeps her original recording and the spoken translation, privately, served by presigned links.
+7. **Amazon DynamoDB** stores every turn of a gathering. The storybook is a single query.
+
+Where each AWS service is used:
+
+- **Lambda + Function URL:** the page and the API (`src/app.py`, `handler`).
+- **Transcribe streaming, with batch fallback:** `stream_to_text` and `speech_to_text`.
+- **Translate:** `_finish`.
+- **Polly:** `text_to_speech`.
+- **Bedrock, Nova Lite:** `story_title`.
+- **S3:** `template.yaml`, `Recordings`.
+- **DynamoDB:** `template.yaml`, `Turns` (partition key = gathering, sort key = time), plus the cost meter.
+- **SSM Parameter Store:** the OpenAI key as a SecureString.
+- **EventBridge Scheduler:** results-day self-destruct (`src/cleanup.py`).
+- **AWS SAM (open source):** the whole stack as code, deployed with one command (`template.yaml`, `deploy.ps1`).
+
+### Built to be left running safely
+
+- **Cost guard.** The link is public, so each turn adds its estimated Transcribe, Translate, Polly and Bedrock cost to one atomic DynamoDB counter. At $12 new turns are politely refused. A 30-second turn costs about $0.02.
+- **Self-destruct.** At `ExpiryAt` (27 Dec 2026, 20:00 IST) an EventBridge Scheduler job runs a cleanup Lambda. It empties and deletes the buckets, deletes the OpenAI key and the deployer IAM user, then deletes the stack. The cleanup role itself has to outlive the deletion, so it is stripped of every permission at the end and left empty (delete it with `aws iam delete-role`). S3 lifecycle rules and an IAM time condition are backstops.
+- **Least privilege.** Each Lambda role can touch only its own bucket, table and parameter.
+
+## Design choices
+
+- **The elder's button is in her script.** She doesn't have to read English to take her turn.
+- **No sign-up and no app install.** Open the link and allow the microphone. A gathering is identified by its link.
+- **Big translated text for the elder**, a live recording timer and level meter, and plain status messages ("Understanding Paati... 3s").
+- **Her real voice is always one tap away.** Translated voices are labelled as AI-generated.
+
+## Language support, honestly
+
+Transcribe and Translate cover all ten languages. Polly speaks only Hindi and Indian English among them, so Tamil, Kannada and Marathi use OpenAI TTS, whose voices are tuned for English and may sound accented. Bengali, Telugu, Punjabi, Gujarati and Malayalam are text only for now.
+
+## Run it
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\pip install aws-sam-cli awscli boto3
+# put AWS keys and (optionally) an OpenAI key in .env, then:
+.\.venv\Scripts\python.exe scripts\env_setup.py
+.\deploy.ps1
+```
+
+The deploy prints `AppUrl`. Open it on a phone, allow the microphone, pick the elder's language and the occasion.
+
+## What's next
+
+- A family voice, so the translation sounds like her (Polly custom voices, with her consent).
+- A shared link so cousins abroad can add their own questions before the visit.
+- Voices for the five text-only languages as they become available.

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fireside</title>
+<meta name="description" content="Hear your grandparents' stories this holiday, in any language, and keep every one.">
+<style>
+  :root { --bg:#fbf7f1; --ink:#2a2420; --muted:#6f655c; --line:#e6ddd2; --elder:#8a3b12; --young:#1f4e6b; --paper:#fffdf9; --rec:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header, main { max-width:760px; margin:0 auto; padding:0 18px; }
+  header { padding-top:18px; }
+  h1 { margin:0; font-size:28px; letter-spacing:.3px; }
+  header p { margin:2px 0 0; color:var(--muted); }
+  main { padding-bottom:210px; }
+  .steps { display:flex; gap:8px; margin:14px 0 4px; flex-wrap:wrap; }
+  .steps span { font-size:13px; background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:var(--muted); }
+  .steps b { color:var(--ink); }
+  details.setup { margin:12px 0 4px; background:#fff; border:1px solid var(--line); border-radius:12px; }
+  details.setup summary { cursor:pointer; padding:10px 14px; font-weight:600; list-style:none; }
+  details.setup summary::after { content:'Change'; float:right; font-weight:400; color:var(--young); }
+  details.setup[open] summary::after { content:'Done'; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 14px 14px; }
+  .grid label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  .grid input, .grid select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; font:inherit; }
+  .full { grid-column:1/-1; }
+  h2 { font-size:13px; font-weight:600; color:var(--muted); margin:18px 0 8px; text-transform:uppercase; letter-spacing:.5px; }
+  .cards { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; scroll-snap-type:x mandatory; }
+  .cards button { flex:0 0 auto; max-width:230px; text-align:left; font:inherit; font-size:14px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#fff; cursor:pointer; scroll-snap-align:start; }
+  .cards button:hover, .cards button:focus-visible { border-color:var(--young); outline:none; }
+  #log { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
+  .empty { color:var(--muted); text-align:center; padding:28px 8px; border:1px dashed var(--line); border-radius:12px; }
+  .turn { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; max-width:90%; }
+  .turn.elder { align-self:flex-start; border-left:4px solid var(--elder); }
+  .turn.young { align-self:flex-end; border-left:4px solid var(--young); }
+  .who { font-size:13px; color:var(--muted); }
+  .heard { margin:4px 0; }
+  .said { margin:4px 0; font-size:19px; font-weight:600; }
+  .turn.young .said { font-size:22px; }  /* the elder reads this one: make it big */
+  .row { display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; align-items:center; }
+  .row button { font:inherit; font-size:14px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:#faf6f0; cursor:pointer; }
+  .note { font-size:12px; color:var(--muted); }
+  .pending { color:var(--muted); font-style:italic; }
+  .error { color:var(--rec); }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(251,247,241,.97); border-top:1px solid var(--line); padding:12px 18px 14px; }
+  .bar .inner { max-width:760px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .talk { font:inherit; padding:14px 10px; border-radius:16px; border:0; color:#fff; cursor:pointer; min-height:84px; }
+  .talk .l1 { display:block; font-size:18px; font-weight:700; }
+  .talk .l2 { display:block; font-size:16px; opacity:.92; margin-top:2px; }
+  .talk.elder { background:var(--elder); }
+  .talk.young { background:var(--young); }
+  .talk.rec { background:var(--rec); }
+  .talk:disabled { opacity:.45; cursor:default; }
+  .meter { height:6px; background:rgba(255,255,255,.3); border-radius:3px; margin-top:8px; overflow:hidden; display:none; }
+  .talk.rec .meter { display:block; }
+  .meter i { display:block; height:100%; width:0; background:#fff; transition:width .08s; }
+  .hint { grid-column:1/-1; text-align:center; font-size:13px; color:var(--muted); }
+  .links { margin-top:24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  .links a, .links button.link { color:var(--young); background:none; border:0; font:inherit; padding:0; cursor:pointer; text-decoration:underline; }
+  /* storybook */
+  body.book .steps, body.book details.setup, body.book .bar, body.book .cards, body.book h2.ask, body.book #log { display:none; }
+  #book { display:none; }
+  body.book #book { display:block; }
+  #book .page { background:var(--paper); border:1px solid var(--line); border-radius:6px; padding:36px 40px; margin-top:16px; font-family: Georgia, "Times New Roman", serif; }
+  #book h3 { font-size:30px; margin:0 0 4px; font-weight:normal; }
+  #book .sub { color:var(--muted); margin:0 0 28px; font-family:system-ui, sans-serif; font-size:14px; }
+  #book .entry { margin:0 0 26px; padding-bottom:22px; border-bottom:1px dashed var(--line); }
+  #book h4 { font-size:21px; margin:0 0 6px; font-weight:normal; color:var(--elder); }
+  #book .q { font-style:italic; color:var(--muted); margin:0 0 8px; }
+  #book .orig { font-size:18px; margin:0 0 6px; }
+  #book .en { font-size:20px; margin:0 0 8px; line-height:1.45; }
+  @media (hover:none) { .kbd { display:none; } }
+  @media (max-width:520px) { .grid { grid-template-columns:1fr; } #book .page { padding:24px 20px; } }
+  @media print { .bar, .links, .row button, header p, .steps { display:none; } #book .page { border:0; padding:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fireside</h1>
+  <p>Hear your grandparents' stories this holiday, in any language, and keep every one.</p>
+</header>
+<main>
+  <div class="steps">
+    <span><b>1</b> Tap a question below</span>
+    <span><b>2</b> Hold the phone near her and tap her button</span>
+    <span><b>3</b> Open the storybook at the end</span>
+  </div>
+
+  <details class="setup" id="setup">
+    <summary id="summary"></summary>
+    <div class="grid">
+      <div><label for="elderName">Elder's name</label><input id="elderName" value="Paati"></div>
+      <div><label for="elderLang">Elder speaks</label>
+        <select id="elderLang">
+          <option value="ta">Tamil</option><option value="hi">Hindi</option><option value="kn">Kannada</option>
+          <option value="mr">Marathi</option><option value="bn">Bengali (text only)</option><option value="te">Telugu (text only)</option>
+          <option value="pa">Punjabi (text only)</option><option value="gu">Gujarati (text only)</option><option value="ml">Malayalam (text only)</option>
+        </select></div>
+      <div><label for="youngName">Your name</label><input id="youngName" value="Me"></div>
+      <div><label for="youngLang">You speak</label>
+        <select id="youngLang"><option value="en">English</option><option value="hi">Hindi</option></select></div>
+      <div class="full"><label for="occasion">The occasion</label>
+        <select id="occasion">
+          <option>Pongal</option><option>Christmas</option><option>Diwali</option><option>Lohri</option>
+          <option>Makar Sankranti</option><option>New Year</option><option value="wedding">a family wedding</option><option value="winter">this winter</option>
+        </select></div>
+    </div>
+  </details>
+
+  <h2 class="ask">Not sure what to ask? Tap one, it's asked in her language</h2>
+  <div class="cards" id="cards"></div>
+
+  <div id="log"><div class="empty" id="empty">Your conversation will appear here. Start with a question above.</div></div>
+
+  <div id="book"><div class="page">
+    <h3 id="bookTitle"></h3>
+    <p class="sub" id="bookSub"></p>
+    <div id="entries"></div>
+  </div></div>
+
+  <div class="links">
+    <a id="bookLink" href="#">Open the storybook</a>
+    <a id="talkLink" href="#" hidden>Back to the conversation</a>
+    <button class="link" id="shareBtn" hidden>Send to family</button>
+    <button class="link" id="printBtn" hidden>Print or save as PDF</button>
+    <span class="note">Translated voices are AI-generated. Her own recording is always kept.</span>
+  </div>
+</main>
+<div class="bar"><div class="inner">
+  <button class="talk elder" id="btnElder"><span class="l1"></span><span class="l2"></span><span class="meter"><i></i></span></button>
+  <button class="talk young" id="btnYoung"><span class="l1"></span><span class="l2"></span><span class="meter"><i></i></span></button>
+  <div class="hint" id="hint">Tap to start talking, tap again when done.<span class="kbd"> Keyboard: N for elder, M for you.</span></div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let sid = params.get('sid') || localStorage.getItem('fireside-sid');
+if (!sid) sid = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+localStorage.setItem('fireside-sid', sid);
+const isBook = params.get('view') === 'book';
+const bookUrl = location.origin + location.pathname + '?sid=' + sid + '&view=book';
+if (isBook) document.body.classList.add('book');
+$('bookLink').href = bookUrl; $('talkLink').href = '?sid=' + sid;
+if (isBook) { $('bookLink').hidden = true; $('talkLink').hidden = false; $('shareBtn').hidden = false; $('printBtn').hidden = false; }
+
+// "Tap to speak", written in the elder's own script, so she can read her own button.
+const TAP = { ta:'பேச தட்டவும்', hi:'बोलने के लिए दबाएँ', kn:'ಮಾತನಾಡಲು ಒತ್ತಿ', mr:'बोलण्यासाठी दाबा', bn:'বলতে চাপুন',
+  te:'మాట్లాడటానికి నొక్కండి', pa:'ਬੋਲਣ ਲਈ ਦਬਾਓ', gu:'બોલવા માટે દબાવો', ml:'സംസാരിക്കാൻ അമർത്തുക', en:'Tap to speak' };
+const LANG = { ta:'Tamil', hi:'Hindi', kn:'Kannada', mr:'Marathi', bn:'Bengali', te:'Telugu', pa:'Punjabi', gu:'Gujarati', ml:'Malayalam', en:'English' };
+
+const FIELDS = ['elderName', 'elderLang', 'youngName', 'youngLang', 'occasion'];
+for (const id of FIELDS) {
+  const v = localStorage.getItem('fireside-' + id); if (v) $(id).value = v;
+  $(id).addEventListener('change', () => { localStorage.setItem('fireside-' + id, $(id).value); refresh(); });
+}
+if (!localStorage.getItem('fireside-setup-done')) $('setup').open = true;
+$('setup').addEventListener('toggle', () => { if (!$('setup').open) localStorage.setItem('fireside-setup-done', '1'); });
+
+function occ() { const o = $('occasion'); return o.options[o.selectedIndex].text; }
+function questions(n, o) {
+  const fest = o === 'this winter' ? 'the winter festivals' : o;
+  return [
+    `What was ${fest} like when you were a child, ${n}?`,
+    `What did your family cook for ${fest}? Can you tell me how to make it?`,
+    `Who was the funniest person at ${fest} when you were young?`,
+    `How did you and Grandpa meet?`,
+    `What songs did you sing in the winter?`,
+    `What was the naughtiest thing you did as a child?`,
+    `What is one thing you want our family never to forget?`,
+    `What blessing would you give us for the new year?`,
+  ];
+}
+function refresh() {
+  const n = $('elderName').value || 'Elder', me = $('youngName').value || 'Me', el = $('elderLang').value, yl = $('youngLang').value;
+  $('summary').textContent = `${n} (${LANG[el]}) and ${me} (${LANG[yl]}) \u00b7 ${occ()}`;
+  label('btnElder', n + ' speaks', TAP[el]);
+  label('btnYoung', me === 'Me' ? 'I speak' : me + ' speaks', TAP[yl]);
+  $('cards').innerHTML = '';
+  for (const q of questions(n, occ())) {
+    const b = document.createElement('button'); b.textContent = q; b.onclick = () => ask(q);
+    $('cards').appendChild(b);
+  }
+}
+function label(id, l1, l2) { const b = $(id); b.querySelector('.l1').textContent = l1; b.querySelector('.l2').textContent = l2; }
+refresh();
+
+// ---- recording: capture at the device's rate, downsample to 16 kHz mono PCM for Transcribe streaming ----
+let ctx, node, srcNode, stream, buf = [], active = null, rate = 48000, t0 = 0, timer = null;
+const WORKLET = `class R extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c){this.port.postMessage(c.slice(0))}return true}}registerProcessor('r',R)`;
+async function start(who) {
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  rate = ctx.sampleRate;
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+  srcNode = ctx.createMediaStreamSource(stream);
+  node = new AudioWorkletNode(ctx, 'r');
+  buf = [];
+  const bar = $(who === 'elder' ? 'btnElder' : 'btnYoung').querySelector('.meter i');
+  node.port.onmessage = e => {
+    buf.push(e.data);
+    let peak = 0; for (const s of e.data) peak = Math.max(peak, Math.abs(s));
+    bar.style.width = Math.min(100, peak * 140) + '%';
+  };
+  srcNode.connect(node);
+  active = who; t0 = Date.now(); tick(); timer = setInterval(tick, 250);
+}
+function tick() {
+  const id = active === 'elder' ? 'btnElder' : 'btnYoung', s = Math.floor((Date.now() - t0) / 1000);
+  $('btnElder').classList.toggle('rec', active === 'elder');
+  $('btnYoung').classList.toggle('rec', active === 'young');
+  $('btnElder').disabled = active === 'young'; $('btnYoung').disabled = active === 'elder';
+  label(id, `Listening ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'Tap again when done');
+  if (s >= 110) toggle(active);  // stay under the two-minute limit
+}
+function stop() {
+  clearInterval(timer);
+  srcNode.disconnect(); node.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close();
+  const who = active; active = null;
+  $('btnElder').classList.remove('rec'); $('btnYoung').classList.remove('rec');
+  $('btnElder').disabled = false; $('btnYoung').disabled = false;
+  refresh();
+  return { who, bytes: toPcm16k(buf, rate) };
+}
+function toPcm16k(chunks, inRate) {
+  const len = chunks.reduce((a, b) => a + b.length, 0), all = new Float32Array(len);
+  let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = inRate / 16000, outLen = Math.floor(len / ratio), out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {  // average each window: a simple low-pass before decimating
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let s = 0; for (let j = a; j < b; j++) s += all[j];
+    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  return new Uint8Array(out.buffer);
+}
+async function toggle(who) {
+  if (active === who) { const r = stop(); send(r.who, r.bytes); return; }
+  if (active) return;
+  try { await start(who); }
+  catch (e) { flash('Fireside needs the microphone. Allow it in the browser bar and try again.'); }
+}
+function flash(msg) { $('hint').textContent = msg; $('hint').classList.add('error'); setTimeout(() => { $('hint').classList.remove('error'); $('hint').innerHTML = 'Tap to start talking, tap again when done.<span class="kbd"> Keyboard: N for elder, M for you.</span>'; }, 5000); }
+function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+
+function langs(who) {
+  const elder = who === 'elder';
+  return { src: elder ? $('elderLang').value : $('youngLang').value, dst: elder ? $('youngLang').value : $('elderLang').value,
+           speaker: who + ':' + (elder ? $('elderName').value : $('youngName').value) };
+}
+async function send(who, bytes) {
+  if (bytes.length < 16000) { flash('That was too short. Tap, speak for a few seconds, then tap again.'); return; }
+  const card = add(who, who === 'elder' ? `Understanding ${$('elderName').value}...` : 'Translating...');
+  post('api/turn', { sid, ...langs(who), audio: b64(bytes) }, card);
+}
+function ask(text) {
+  const card = add('young', `Asking ${$('elderName').value} in ${LANG[$('elderLang').value]}...`);
+  post('api/say', { sid, ...langs('young'), text }, card);
+}
+async function post(url, body, card) {
+  const started = Date.now(), p = card.querySelector('.pending'), base = p.textContent;
+  const t = setInterval(() => { p.textContent = base + ' ' + Math.round((Date.now() - started) / 1000) + 's'; }, 1000);
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    let data = {};
+    try { data = await res.json(); } catch { throw new Error('the server is busy, try again in a moment'); }
+    if (!res.ok) throw new Error(data.error || ('error ' + res.status));
+    fill(card, data, true);
+  } catch (e) { p.textContent = 'Sorry, that didn\u2019t work: ' + e.message; p.className = 'pending error'; }
+  finally { clearInterval(t); }
+}
+
+function add(who, text) {
+  $('empty')?.remove();
+  const d = document.createElement('div');
+  d.className = 'turn ' + who;
+  d.appendChild(el('div', 'pending', text));
+  $('log').appendChild(d); d.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  return d;
+}
+const player = new Audio();
+let unlocked = false;
+function unlock() {
+  if (unlocked) return; unlocked = true;
+  const wav = new Uint8Array(44 + 800), v = new DataView(wav.buffer);  // 50 ms of silence
+  [..."RIFF"].forEach((c, i) => wav[i] = c.charCodeAt(0)); v.setUint32(4, 36 + 800, true);
+  [..."WAVEfmt "].forEach((c, i) => wav[8 + i] = c.charCodeAt(0));
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  [..."data"].forEach((c, i) => wav[36 + i] = c.charCodeAt(0)); v.setUint32(40, 800, true);
+  player.src = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+  player.play().catch(() => {});
+}
+function play(url) { player.src = url; player.play().catch(() => {}); }
+document.addEventListener('pointerdown', unlock, { once: true });
+document.addEventListener('keydown', unlock, { once: true });
+const name = t => t.speaker.split(':').slice(1).join(':');
+function fill(card, t, autoplay) {
+  card.innerHTML = '';
+  const who = el('div', 'who', name(t) + (t.kind === 'question' ? ' asked' : ' said'));
+  const row = el('div', 'row');
+  if (t.original_audio) row.appendChild(btn('Play ' + name(t) + "'s voice", t.original_audio));
+  if (t.translated_audio) row.appendChild(btn('Play translation', t.translated_audio));
+  else row.appendChild(el('span', 'note', 'Text only for this language'));
+  card.append(who, el('div', 'heard', t.heard), el('div', 'said', t.said), row);
+  if (autoplay && t.translated_audio) play(t.translated_audio);
+}
+function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; if (text != null) e.textContent = text; return e; }
+function btn(text, url) { const b = document.createElement('button'); b.textContent = text; b.onclick = () => play(url); return b; }
+
+$('btnElder').onclick = () => toggle('elder');
+$('btnYoung').onclick = () => toggle('young');
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'n') toggle('elder');
+  if (e.key === 'm') toggle('young');
+});
+
+// ---- storybook ----
+$('printBtn').onclick = () => print();
+$('shareBtn').onclick = async () => {
+  const text = `${$('elderName').value}'s ${occ()} stories, in her own voice`;
+  if (navigator.share) { try { await navigator.share({ title: text, url: bookUrl }); return; } catch {} }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + ': ' + bookUrl), '_blank');
+};
+function book(turns) {
+  const n = $('elderName').value, o = occ();
+  $('bookTitle').textContent = o === 'this winter' ? `${n}'s winter stories` : o === 'a family wedding' ? `${n}'s wedding stories` : `${n}'s ${o} stories`;
+  $('bookSub').textContent = `${new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} \u00b7 told in ${LANG[$('elderLang').value]}, in her own words, translated for the family`;
+  let lastQ = null;
+  for (const t of turns) {
+    if (!t.speaker.startsWith('elder:')) { lastQ = t.heard; continue; }
+    const e = el('div', 'entry');
+    if (t.title) e.appendChild(el('h4', '', t.title));
+    if (lastQ) e.appendChild(el('p', 'q', lastQ));
+    e.append(el('p', 'orig', t.heard), el('p', 'en', t.said));
+    if (t.original_audio) { const r = el('div', 'row'); r.appendChild(btn('Hear ' + n + ' tell it', t.original_audio)); e.appendChild(r); }
+    $('entries').appendChild(e); lastQ = null;
+  }
+  if (!$('entries').children.length) $('entries').appendChild(el('p', 'sub', 'No stories yet. Go back and ask her something.'));
+}
+async function load() {
+  try {
+    const res = await fetch('api/session?sid=' + encodeURIComponent(sid));
+    if (!res.ok) return;
+    const { turns } = await res.json();
+    if (isBook) return book(turns);
+    for (const t of turns) fill(add(t.speaker.split(':')[0], ''), t, false);
+  } catch {}
+}
+load();
+</script>
+</body>
+</html>

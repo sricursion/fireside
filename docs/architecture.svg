@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" font-family="Segoe UI, system-ui, sans-serif">
+  <rect width="1200" height="640" fill="#fbf7f1"/>
+  <text x="40" y="54" font-size="30" font-weight="700" fill="#2a2420">Fireside on AWS</text>
+  <text x="40" y="86" font-size="17" fill="#6f655c">One phone between Paati and her grandchild. Everything below is one SAM template and deletes itself on results day.</text>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6f655c"/></marker>
+    <style>.box{fill:#fff;stroke:#d8ccbf;stroke-width:1.5}.t{font-size:18px;font-weight:600;fill:#2a2420}.s{font-size:14px;fill:#6f655c}.l{stroke:#6f655c;stroke-width:1.6;fill:none;marker-end:url(#a)}</style>
+  </defs>
+  <rect class="box" x="40" y="250" width="200" height="120" rx="14"/>
+  <text class="t" x="60" y="290">Phone browser</text>
+  <text class="s" x="60" y="316">records 16 kHz audio</text>
+  <text class="s" x="60" y="338">plays the translation</text>
+  <rect x="320" y="230" width="230" height="160" rx="14" fill="#fff4ec" stroke="#8a3b12" stroke-width="2"/>
+  <text class="t" x="340" y="272">AWS Lambda</text>
+  <text class="s" x="340" y="298">Function URL, Python 3.12</text>
+  <text class="s" x="340" y="320">one turn = hear, translate,</text>
+  <text class="s" x="340" y="342">speak, keep</text>
+  <text class="s" x="340" y="368">cost meter stops at $12</text>
+  <path class="l" d="M240 300 H318"/>
+  <path class="l" d="M318 330 H242"/>
+  <g>
+    <rect class="box" x="650" y="120" width="230" height="74" rx="12"/><text class="t" x="668" y="152">Amazon Transcribe</text><text class="s" x="668" y="176">streaming, her language to text</text>
+    <rect class="box" x="650" y="210" width="230" height="74" rx="12"/><text class="t" x="668" y="242">Amazon Translate</text><text class="s" x="668" y="266">10 Indian languages</text>
+    <rect class="box" x="650" y="300" width="230" height="74" rx="12"/><text class="t" x="668" y="332">Amazon Polly</text><text class="s" x="668" y="356">Hindi and English voice</text>
+    <rect class="box" x="650" y="390" width="230" height="74" rx="12"/><text class="t" x="668" y="422">Amazon Bedrock</text><text class="s" x="668" y="446">Nova Lite titles each story</text>
+    <rect class="box" x="650" y="480" width="230" height="74" rx="12" stroke-dasharray="5 4"/><text class="t" x="668" y="512">OpenAI TTS</text><text class="s" x="668" y="536">Tamil, Kannada, Marathi voice</text>
+  </g>
+  <path class="l" d="M550 270 C600 200 610 160 648 157"/>
+  <path class="l" d="M550 290 C600 260 610 247 648 247"/>
+  <path class="l" d="M550 315 H648"/>
+  <path class="l" d="M550 340 C600 380 610 425 648 427"/>
+  <path class="l" d="M550 360 C590 450 610 515 648 517"/>
+  <g>
+    <rect class="box" x="940" y="160" width="220" height="74" rx="12"/><text class="t" x="958" y="192">Amazon S3</text><text class="s" x="958" y="216">her own recordings</text>
+    <rect class="box" x="940" y="250" width="220" height="74" rx="12"/><text class="t" x="958" y="282">Amazon DynamoDB</text><text class="s" x="958" y="306">every turn, the storybook</text>
+    <rect class="box" x="940" y="340" width="220" height="74" rx="12"/><text class="t" x="958" y="372">SSM Parameter Store</text><text class="s" x="958" y="396">OpenAI key, encrypted</text>
+    <rect class="box" x="940" y="430" width="220" height="96" rx="12"/><text class="t" x="958" y="462">EventBridge Scheduler</text><text class="s" x="958" y="486">results day: cleanup Lambda</text><text class="s" x="958" y="508">deletes everything</text>
+  </g>
+  <path d="M435 230 V104 H912 V478" stroke="#6f655c" stroke-width="1.6" fill="none"/>
+  <path class="l" d="M912 197 H938"/>
+  <path class="l" d="M912 287 H938"/>
+  <path class="l" d="M912 377 H938"/>
+  <path class="l" d="M912 478 H938"/>
+  <text x="40" y="610" font-size="14" fill="#6f655c">Deployed with AWS SAM (open source). Region ap-south-1 (Mumbai).</text>
+</svg>

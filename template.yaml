@@ -1,0 +1,222 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Fireside - a festive family translator. Deletes itself on results day.
+
+Parameters:
+  ExpiryAt:
+    Type: String
+    Default: "2026-12-27T20:00:00"
+    Description: When everything is deleted (Asia/Kolkata time). Set this to results day.
+  ArtifactsBucket:
+    Type: String
+    Description: Deploy bucket created by deploy.ps1 (deleted by the cleanup too)
+  DeployUser:
+    Type: String
+    Default: fireside-deployer
+  OpenAIKeyParam:
+    Type: String
+    Default: /fireside/openai-key
+
+Resources:
+  # The cleanup Lambda calls DeleteStack with this role, so the deletion runs on its permissions.
+  # It is retained (a role can't delete itself mid-way); once the stack is gone the Lambda
+  # strips its policy, leaving an empty role with no permissions.
+  CleanupRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: tear-down-everything
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:*
+                Resource:
+                  - arn:aws:s3:::fireside-*
+                  - arn:aws:s3:::fireside-*/*
+              - Effect: Allow
+                Action: [dynamodb:DeleteTable, dynamodb:DescribeTable]
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/fireside-*
+              - Effect: Allow
+                Action: lambda:*
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:fireside-*
+              - Effect: Allow
+                Action: [iam:DeleteRole, iam:DeleteRolePolicy, iam:DetachRolePolicy, iam:GetRole, iam:ListRolePolicies, iam:ListAttachedRolePolicies, iam:ListInstanceProfilesForRole]
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/fireside-*
+              - Effect: Allow
+                Action: [iam:ListAccessKeys, iam:DeleteAccessKey, iam:ListUserPolicies, iam:DeleteUserPolicy, iam:DeleteUser]
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:user/${DeployUser}
+              - Effect: Allow
+                Action: [scheduler:DeleteSchedule, scheduler:GetSchedule]
+                Resource: "*"
+              - Effect: Allow
+                Action: [logs:DeleteLogGroup, logs:DescribeLogGroups, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: "*"
+              - Effect: Allow
+                Action: [cloudformation:DeleteStack, cloudformation:DescribeStacks]
+                Resource: !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AWS::StackName}/*
+              - Effect: Allow
+                Action: ssm:DeleteParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpenAIKeyParam}
+
+  AppRole:
+    Type: AWS::IAM::Role
+    DependsOn: CleanupRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub ${Recordings.Arn}/*
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:Query, dynamodb:UpdateItem]
+                Resource: !GetAtt Turns.Arn
+              - Effect: Allow
+                Action: [transcribe:StartStreamTranscription, transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob, translate:TranslateText, polly:SynthesizeSpeech]
+                Resource: "*"
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:Converse]
+                Resource:
+                  - arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0
+                  - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/apac.amazon.nova-lite-v1:0
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpenAIKeyParam}
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    DependsOn: CleanupRole
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: scheduler.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: invoke-cleanup
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt CleanupFunction.Arn }
+
+  Recordings:
+    Type: AWS::S3::Bucket
+    DependsOn: CleanupRole
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-transcripts, Status: Enabled, Prefix: transcripts/, ExpirationInDays: 7 }
+          - { Id: results-day-backstop, Status: Enabled, Prefix: "", ExpirationDate: "2026-12-28T00:00:00Z" }
+
+  Turns:
+    Type: AWS::DynamoDB::Table
+    DependsOn: CleanupRole
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: sid, AttributeType: S }
+        - { AttributeName: tid, AttributeType: S }
+      KeySchema:
+        - { AttributeName: sid, KeyType: HASH }
+        - { AttributeName: tid, KeyType: RANGE }
+
+  AppFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .build/
+      Handler: app.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 90
+      Role: !GetAtt AppRole.Arn
+      Environment:
+        Variables:
+          BUCKET: !Ref Recordings
+          TABLE: !Ref Turns
+          OPENAI_PARAM: !Ref OpenAIKeyParam
+          BUDGET_USD: "12"  # app refuses new turns past this estimated AWS spend; leaves room under $15
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  # Public function URLs need lambda:InvokeFunction as well as InvokeFunctionUrl.
+  PublicInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AppFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  CleanupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .build/
+      Handler: cleanup.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      Timeout: 900
+      Role: !GetAtt CleanupRole.Arn
+      Environment:
+        Variables:
+          STACK: !Ref AWS::StackName
+          BUCKET: !Ref Recordings
+          ARTIFACTS: !Ref ArtifactsBucket
+          OPENAI_PARAM: !Ref OpenAIKeyParam
+          DEPLOY_USER: !Ref DeployUser
+          CLEANUP_ROLE: !Ref CleanupRole
+
+  ResultsDaySchedule:
+    Type: AWS::Scheduler::Schedule
+    DependsOn: CleanupRole
+    Properties:
+      Description: Deletes every Fireside resource on hackathon results day
+      ScheduleExpression: !Sub at(${ExpiryAt})
+      ScheduleExpressionTimezone: Asia/Kolkata
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt CleanupFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+
+  AppLogs:
+    Type: AWS::Logs::LogGroup
+    DependsOn: CleanupRole
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AppFunction}
+      RetentionInDays: 30
+
+  CleanupLogs:
+    Type: AWS::Logs::LogGroup
+    DependsOn: CleanupRole
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${CleanupFunction}
+      RetentionInDays: 30
+
+Outputs:
+  AppUrl:
+    Description: Open this on a phone at the gathering
+    Value: !GetAtt AppFunctionUrl.FunctionUrl
+  DeletesItselfAt:
+    Value: !Sub ${ExpiryAt} Asia/Kolkata
+  CleanupFunctionName:
+    Value: !Ref CleanupFunction
