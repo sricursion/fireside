@@ -21,9 +21,9 @@
   <g>
     <rect class="box" x="650" y="120" width="230" height="74" rx="12"/><text class="t" x="668" y="152">Amazon Transcribe</text><text class="s" x="668" y="176">streaming + Tamil vocabulary</text>
     <rect class="box" x="650" y="210" width="230" height="74" rx="12"/><text class="t" x="668" y="242">Translation</text><text class="s" x="668" y="266">LLM + glossary, Translate fallback</text>
-    <rect class="box" x="650" y="300" width="230" height="74" rx="12"/><text class="t" x="668" y="332">Amazon Polly</text><text class="s" x="668" y="356">Hindi and English voice</text>
+    <rect class="box" x="650" y="300" width="230" height="74" rx="12"/><text class="t" x="668" y="332">Amazon Polly</text><text class="s" x="668" y="356">backup voice (Hindi, English)</text>
     <rect class="box" x="650" y="390" width="230" height="74" rx="12"/><text class="t" x="668" y="422">Story titles</text><text class="s" x="668" y="446">Bedrock Nova Lite, OpenAI fallback</text>
-    <rect class="box" x="650" y="480" width="230" height="74" rx="12" stroke-dasharray="5 4"/><text class="t" x="668" y="512">OpenAI TTS</text><text class="s" x="668" y="536">Tamil, Kannada, Marathi voice</text>
+    <rect class="box" x="650" y="480" width="230" height="74" rx="12" stroke-dasharray="5 4"/><text class="t" x="668" y="512">Natural voice</text><text class="s" x="668" y="536">gpt-4o-mini-tts: cedar, marin</text>
   </g>
   <path class="l" d="M550 270 C600 200 610 160 648 157"/>
   <path class="l" d="M550 290 C600 260 610 247 648 247"/>

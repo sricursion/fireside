@@ -345,7 +345,8 @@ def speech_to_text(key, lang_code, fmt, tid):
 
 
 NATURAL_TTS = {"en", "hi", "ta", "kn", "mr"}  # languages the natural voice speaks well
-TTS_VOICE = os.environ.get("TTS_VOICE", "marin")
+TTS_VOICE_EN = os.environ.get("TTS_VOICE_EN", "cedar")      # English
+TTS_VOICE_INDIC = os.environ.get("TTS_VOICE_INDIC", "marin")  # Tamil, Hindi, Kannada, Marathi
 
 
 def text_to_speech(text, lang, slow=False):
@@ -379,7 +380,7 @@ def natural_voice(text, lang, slow):
     else:
         instructions = (f"Natural, warm, conversational {name} with a light Indian accent, like a grandchild happily retelling "
                         "what grandma just said at a family festival. Expressive and human, never like an announcer.")
-    body = json.dumps({"model": "gpt-4o-mini-tts", "voice": TTS_VOICE, "input": text, "instructions": instructions}).encode()
+    body = json.dumps({"model": "gpt-4o-mini-tts", "voice": TTS_VOICE_EN if lang == "en" else TTS_VOICE_INDIC, "input": text, "instructions": instructions}).encode()
     try:
         req = urllib.request.Request("https://api.openai.com/v1/audio/speech", data=body, method="POST",
                                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
