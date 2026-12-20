@@ -62,6 +62,12 @@ Resources:
                 Action: [cloudformation:DeleteStack, cloudformation:DescribeStacks]
                 Resource: !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AWS::StackName}/*
               - Effect: Allow
+                Action: transcribe:DeleteVocabulary
+                Resource: !Sub arn:aws:transcribe:${AWS::Region}:${AWS::AccountId}:vocabulary/fireside-*
+              - Effect: Allow
+                Action: translate:DeleteTerminology
+                Resource: !Sub arn:aws:translate:${AWS::Region}:${AWS::AccountId}:terminology/fireside-*
+              - Effect: Allow
                 Action: ssm:DeleteParameter
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${OpenAIKeyParam}
 
@@ -89,6 +95,9 @@ Resources:
               - Effect: Allow
                 Action: [transcribe:StartStreamTranscription, transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob, translate:TranslateText, polly:SynthesizeSpeech]
                 Resource: "*"
+              - Effect: Allow
+                Action: [translate:ImportTerminology, translate:GetTerminology]
+                Resource: !Sub arn:aws:translate:${AWS::Region}:${AWS::AccountId}:terminology/fireside-*
               - Effect: Allow
                 Action: [bedrock:InvokeModel, bedrock:Converse]
                 Resource:
@@ -154,6 +163,7 @@ Resources:
           BUCKET: !Ref Recordings
           TABLE: !Ref Turns
           OPENAI_PARAM: !Ref OpenAIKeyParam
+          VOCAB_TA: fireside-ta
           BUDGET_USD: "12"  # app refuses new turns past this estimated AWS spend; leaves room under $15
       FunctionUrlConfig:
         AuthType: NONE

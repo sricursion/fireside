@@ -21,6 +21,7 @@ BUCKET = os.environ["BUCKET"]
 TABLE = os.environ["TABLE"]
 OPENAI_PARAM = os.environ.get("OPENAI_PARAM", "")
 BUDGET_USD = float(os.environ.get("BUDGET_USD", "12"))
+VOCAB_TA = os.environ.get("VOCAB_TA", "")  # Transcribe custom vocabulary: Pongal, kolam, ...
 
 s3 = boto3.client("s3")
 transcribe = boto3.client("transcribe")
@@ -135,7 +136,10 @@ def charge(usd):
 def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     # Translate $15 per million characters; Polly neural $16 per million (translation runs about 2x longer).
     charge(len(heard) * 15e-6 + len(heard) * 2 * 16e-6)
-    said = translate.translate_text(Text=heard, SourceLanguageCode=src, TargetLanguageCode=dst)["TranslatedText"]
+    # Only when the elder's language is the source: used English -> Tamil it overrode normal words.
+    names = [n for n in (terminology(src),) if n]
+    said = translate.translate_text(Text=heard, SourceLanguageCode=src, TargetLanguageCode=dst,
+                                    **({"TerminologyNames": names} if names else {}))["TranslatedText"]
 
     out_key, voice = None, LANGS[dst][1]
     mp3 = text_to_speech(said, dst, slow=speaker.startswith("young:"))  # slower when the elder listens
@@ -156,29 +160,75 @@ def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     return _public(item)
 
 
-def story_title(text):
-    """A short storybook heading for one of the elder's answers (Amazon Bedrock, Nova Lite).
+TITLE_PROMPT = ("You title chapters of a family storybook. Reply with only a warm title of 3 to 6 words, "
+                "in the same language as the story, no quotes, no trailing full stop.")
 
-    Optional: if Bedrock isn't available the storybook simply has no headings.
+
+def story_title(text):
+    """A short storybook heading for one of the elder's answers.
+
+    Tries Amazon Bedrock (Nova Lite) first; if Bedrock isn't enabled on the account,
+    falls back to OpenAI. If neither works the chapter simply has no heading.
     """
     if len(text) < 40:
         return ""
     try:
         charge(0.0005)
+    except ValueError:
+        return ""  # over budget: skip the title, keep the story
+    out = ""
+    try:
         r = bedrock.converse(
             modelId=BEDROCK_MODEL,
-            system=[{"text": "You title chapters of a family storybook. Reply with only a warm title of 3 to 6 words, "
-                             "in the same language as the story, no quotes, no trailing full stop."}],
+            system=[{"text": TITLE_PROMPT}],
             messages=[{"role": "user", "content": [{"text": text[:1500]}]}],
             inferenceConfig={"maxTokens": 24, "temperature": 0.4},
         )
-        out = r["output"]["message"]["content"][0]["text"].strip().strip('"').rstrip(".")
-        return out[:80]
-    except ValueError:
-        return ""  # over budget: skip the title, keep the story
+        out = r["output"]["message"]["content"][0]["text"]
+        print("title via bedrock")
     except Exception as e:
-        print("no story title:", type(e).__name__, str(e)[:120])
-        return ""
+        print("bedrock title unavailable:", type(e).__name__, str(e)[:120])
+        key = openai_key()
+        if key:
+            try:
+                body = json.dumps({"model": "gpt-4o-mini", "max_tokens": 24, "temperature": 0.4, "messages": [
+                    {"role": "system", "content": TITLE_PROMPT}, {"role": "user", "content": text[:1500]}]}).encode()
+                req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=body, method="POST",
+                                             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    out = json.loads(r.read())["choices"][0]["message"]["content"]
+                print("title via openai")
+            except Exception as e2:
+                print("no story title:", type(e2).__name__)
+    return out.strip().strip('"').rstrip(".")[:80]
+
+
+# Festival words Amazon Translate gets wrong without help ("kolam" came back as "ball").
+TERMS = {
+    "ta": [("கோலம்", "kolam"), ("கோலங்கள்", "kolams"), ("பொங்கல்", "Pongal"), ("சர்க்கரை பொங்கல்", "sakkarai pongal"),
+           ("பாட்டி", "Paati"), ("தாத்தா", "Thatha"), ("முறுக்கு", "murukku"), ("பாயசம்", "payasam")],
+    "hi": [("रंगोली", "rangoli"), ("लड्डू", "laddoos"), ("दिये", "diyas"), ("दीये", "diyas"), ("नानी", "Nani"),
+           ("दादी", "Dadi"), ("लोहड़ी", "Lohri"), ("गुझिया", "gujiya")],
+}
+_terms_ready = {}
+
+
+def terminology(lang):
+    """Name of our custom terminology for this Indian language, imported once per container."""
+    if lang not in TERMS:
+        return None
+    if lang not in _terms_ready:
+        name = f"fireside-{lang}"
+        try:
+            csv = f"{lang},en\n" + "\n".join(f"{a},{b}" for a, b in TERMS[lang])
+            translate.import_terminology(Name=name, MergeStrategy="OVERWRITE",
+                                         TerminologyData={"File": csv.encode("utf-8"), "Format": "CSV",
+                                                          "Directionality": "MULTI"})
+            _terms_ready[lang] = name
+        except Exception as e:
+            print("no terminology:", type(e).__name__, str(e)[:120])
+            _terms_ready[lang] = None
+    return _terms_ready[lang]
 
 
 def stream_to_text(pcm, lang_code):
@@ -188,8 +238,9 @@ def stream_to_text(pcm, lang_code):
 
     async def run():
         client = TranscribeStreamingClient(region=os.environ.get("AWS_REGION", "ap-south-1"))
+        extra = {"vocabulary_name": VOCAB_TA} if lang_code == "ta-IN" and VOCAB_TA else {}
         stream = await client.start_stream_transcription(
-            language_code=lang_code, media_sample_rate_hz=16000, media_encoding="pcm")
+            language_code=lang_code, media_sample_rate_hz=16000, media_encoding="pcm", **extra)
         finals = []
 
         async def write():
@@ -226,6 +277,7 @@ def speech_to_text(key, lang_code, fmt, tid):
         MediaFormat=fmt,
         Media={"MediaFileUri": f"s3://{BUCKET}/{key}"},
         OutputBucketName=BUCKET,
+        **({"Settings": {"VocabularyName": VOCAB_TA}} if lang_code == "ta-IN" and VOCAB_TA else {}),
         OutputKey=f"transcripts/{job}.json",
     )
     deadline = time.time() + 50

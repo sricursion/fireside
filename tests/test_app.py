@@ -65,7 +65,7 @@ class FiresideTest(unittest.TestCase):
         self.polly = mock.Mock()
         self.polly.synthesize_speech.return_value = {"AudioStream": io.BytesIO(b"mp3")}
         self.translate = mock.Mock()
-        self.translate.translate_text.side_effect = lambda Text, SourceLanguageCode, TargetLanguageCode: {
+        self.translate.translate_text.side_effect = lambda Text, SourceLanguageCode, TargetLanguageCode, **kw: {
             "TranslatedText": f"[{TargetLanguageCode}] {Text}"}
         self.bedrock = mock.Mock()
         self.bedrock.converse.return_value = {"output": {"message": {"content": [{"text": "Kolam at dawn."}]}}}
@@ -142,6 +142,21 @@ class FiresideTest(unittest.TestCase):
         self.assertIn(400, codes)                                 # $0.05 cap reached within 10 x 20 s turns
         code, r = self.call("POST", "/api/turn", {"sid": "g1", "src": "ta", "dst": "en", "audio": pcm(20)})
         self.assertIn("budget", r["error"])
+
+    def test_tamil_uses_custom_terminology(self):
+        app._terms_ready.clear()
+        self.call("POST", "/api/turn", {"sid": "g3", "src": "ta", "dst": "en", "audio": pcm(2)})
+        self.assertEqual(self.translate.translate_text.call_args.kwargs.get("TerminologyNames"), ["fireside-ta"])
+        csv = self.translate.import_terminology.call_args.kwargs["TerminologyData"]["File"].decode()
+        self.assertIn("கோலம்,kolam", csv)
+        self.call("POST", "/api/say", {"sid": "g3", "src": "en", "dst": "ta", "speaker": "young:Me", "text": "What did you cook?"})
+        self.assertNotIn("TerminologyNames", self.translate.translate_text.call_args.kwargs)
+
+    def test_title_falls_back_when_bedrock_blocked(self):
+        self.bedrock.converse.side_effect = RuntimeError("Operation not allowed")
+        code, t = self.call("POST", "/api/turn", {"sid": "g4", "src": "ta", "dst": "en", "speaker": "elder:P", "audio": pcm(2)})
+        self.assertEqual(code, 200)
+        self.assertEqual(t["title"], "")  # no OpenAI key in tests: story kept, just no heading
 
     def test_streaming_failure_falls_back_to_batch(self):
         with mock.patch.object(app, "stream_to_text", side_effect=RuntimeError("no stream")), \

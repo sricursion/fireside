@@ -39,6 +39,21 @@ def handler(event, _context):
             log.append(f"bucket {name}: {type(e).__name__} {e}")
 
     try:
+        log.append("vocabulary fireside-ta")
+        if not dry:
+            boto3.client("transcribe").delete_vocabulary(VocabularyName="fireside-ta")
+    except Exception as e:
+        log.append(f"vocabulary: {type(e).__name__}")
+
+    for lang in ("ta", "hi"):  # Translate custom terminologies the app imported
+        try:
+            log.append(f"terminology fireside-{lang}")
+            if not dry:
+                boto3.client("translate").delete_terminology(Name=f"fireside-{lang}")
+        except Exception as e:
+            log.append(f"terminology fireside-{lang}: {type(e).__name__}")
+
+    try:
         log.append(f"param {PARAM}")
         if not dry:
             boto3.client("ssm").delete_parameter(Name=PARAM)
