@@ -77,7 +77,11 @@ Where each AWS service is used:
 
 ## Design choices
 
-- **The elder's button is in her script.** She doesn't have to read English to take her turn.
+- **Her turn gets the whole screen.** When a question reaches her, Fireside opens a full-screen sheet. It shows "உங்கள் முறை" ("your turn"), the question in huge type in her script, and one large mic button labelled in Tamil. She never has to read English or find a small control.
+
+  ![Her turn, in her script](docs/elder-turn.jpg)
+
+- **The app always says whose turn it is.** The next speaker's button glows, with a plain line underneath: "Pass the phone to Paati. It's her turn."
 - **No sign-up and no app install.** Open the link and allow the microphone. A gathering is identified by its link.
 - **Big translated text for the elder**, a live recording timer and level meter, and plain status messages ("Understanding Paati... 3s").
 - **Her real voice is always one tap away.** Translated voices are labelled as AI-generated.
