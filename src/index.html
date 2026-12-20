@@ -200,8 +200,8 @@
 <header class="hero">
   <div>
     <div class="brand">Fireside</div>
-    <h1>Grandma's stories, <em>in every language.</em></h1>
-    <p class="lede">Talk with your grandparents in their language this holiday, and keep every story they tell, in their own voice.</p>
+    <h1>Talk face to face, <em>in any two languages.</em></h1>
+    <p class="lede">One phone, two people. Each speaks their own language and hears the other, seconds later. Made first for grandparents and grandkids at festivals, so every story is kept, in their own voice.</p>
   </div>
   <svg class="hearth" viewBox="0 0 210 190" aria-hidden="true">
     <path d="M18 186 V70 Q105 -8 192 70 V186 Z" fill="#2a1a12" stroke="rgba(255,222,190,.18)" stroke-width="2"/>
@@ -218,10 +218,10 @@
   <details class="setup" id="setup">
     <summary><span class="tonight">Tonight by the fire</span><span id="summary"></span></summary>
     <div class="grid">
-      <div><label for="elderName">Elder's name</label><input id="elderName" value="Paati"></div>
+      <div><label for="elderName">Elder's name</label><input id="elderName" value="Grandma"></div>
       <div><label for="elderLang">Elder speaks</label>
         <select id="elderLang">
-          <option value="ta">Tamil</option><option value="hi">Hindi</option><option value="kn">Kannada</option>
+          <option value="hi">Hindi</option><option value="ta">Tamil</option><option value="kn">Kannada</option>
           <option value="mr">Marathi</option><option value="bn">Bengali (text only)</option><option value="te">Telugu (text only)</option>
           <option value="pa">Punjabi (text only)</option><option value="gu">Gujarati (text only)</option><option value="ml">Malayalam (text only)</option>
         </select></div>
@@ -230,8 +230,9 @@
         <select id="youngLang"><option value="en">English</option><option value="hi">Hindi</option></select></div>
       <div class="full"><label for="occasion">The occasion</label>
         <select id="occasion">
-          <option>Pongal</option><option>Christmas</option><option>Diwali</option><option>Lohri</option>
-          <option>Makar Sankranti</option><option>New Year</option><option value="wedding">a family wedding</option><option value="winter">this winter</option>
+          <option value="winter">this winter</option><option>Bihu</option><option>Christmas</option><option>Diwali</option>
+          <option>Lohri</option><option>Makar Sankranti</option><option>Pongal</option><option>Uttarayan</option>
+          <option>New Year</option><option>Eid</option><option value="wedding">a family wedding</option><option value="gathering">a family get-together</option>
         </select></div>
     </div>
   </details>
@@ -254,7 +255,7 @@
     <h3 id="askTitle"></h3>
     <p class="note" id="askSub" style="font-size:14px;margin:0 0 18px"></p>
     <label for="askText">Your question</label>
-    <textarea id="askText" rows="3" maxlength="200" placeholder="What was your first Pongal in Chennai like?"></textarea>
+    <textarea id="askText" rows="3" maxlength="200" placeholder="What was the first festival you celebrated in your own home like?"></textarea>
     <label for="askFrom">Your name</label>
     <input id="askFrom" maxlength="40" placeholder="Arjun">
     <button class="go" id="askSend">Add my question</button>
@@ -321,7 +322,7 @@ $('setup').addEventListener('toggle', () => { if (!$('setup').open) localStorage
 
 function occ() { const o = $('occasion'); return o.options[o.selectedIndex].text; }
 function questions(n, o) {
-  const fest = o === 'this winter' ? 'the winter festivals' : o;
+  const fest = o === 'this winter' ? 'the winter festivals' : o === 'a family get-together' ? 'family get-togethers' : o === 'a family wedding' ? 'family weddings' : o;
   return [
     `What was ${fest} like when you were a child, ${n}?`,
     `What did your family cook for ${fest}? Can you tell me how to make it?`,
@@ -532,7 +533,7 @@ $('shareBtn').onclick = async () => {
 };
 function book(turns) {
   const n = $('elderName').value, o = occ();
-  $('bookTitle').textContent = o === 'this winter' ? `${n}'s winter stories` : o === 'a family wedding' ? `${n}'s wedding stories` : `${n}'s ${o} stories`;
+  $('bookTitle').textContent = o === 'this winter' ? `${n}'s winter stories` : o === 'a family wedding' ? `${n}'s wedding stories` : o === 'a family get-together' ? `${n}'s stories` : `${n}'s ${o} stories`;
   $('bookSub').textContent = `${new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} \u00b7 told in ${LANG[$('elderLang').value]}, in her own words, translated for the family`;
   if (!document.querySelector('.coverArt')) {
     const art = document.querySelector('.hearth').cloneNode(true);
@@ -558,7 +559,7 @@ $('inviteBtn').onclick = async () => {
   window.open('https://wa.me/?text=' + encodeURIComponent(text + ': ' + url), '_blank');
 };
 function askPage(cards) {
-  const who = params.get('for') || 'Grandma', o = params.get('occ') || 'the holidays';
+  const who = params.get('for') || 'Grandma', o = params.get('occ') || 'the next family gathering';
   $('askTitle').textContent = `Add a question for ${who}`;
   $('askSub').textContent = `It will be asked in her language at ${o}, and her answer kept in the family storybook.`;
   const list = () => { $('askList').innerHTML = ''; for (const c of cards) $('askList').appendChild(el('li', '', c.text + (c.from ? ' \u2014 ' + c.from : ''))); };

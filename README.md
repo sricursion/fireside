@@ -1,6 +1,8 @@
 # Fireside
 
-Grandma's stories, in every language. Talk with your grandparents in their language this holiday, and keep every story they tell, in their own voice.
+A two-way voice translator for face-to-face conversation. One phone sits between two people; each taps their button and speaks their own language, and the other hears it spoken back in theirs a few seconds later, with a written transcript of both. It handles English and nine Indian languages and works in any browser with no sign-up.
+
+We built it first for the place it matters most: festival gatherings, where grandparents who speak Hindi, Tamil, Kannada or Marathi sit with grandchildren who grew up speaking English. For that, Fireside adds a big-text "your turn" screen in the elder's own script, slower and gentler speech when the elder is listening, questions cousins abroad can send ahead, and a storybook that keeps every answer in the elder's own voice.
 
 ![The conversation](docs/conversation.jpg)
 

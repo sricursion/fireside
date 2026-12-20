@@ -181,8 +181,10 @@ def translate_text(text, src, dst):
     else:
         prompt = (f"Translate this {LANG_NAMES[src]} speech, transcribed from a grandparent at a family gathering, into "
                   f"natural spoken {LANG_NAMES[dst]}. Keep it faithful and warm, keep her tense (she is often telling a "
-                  "memory), and keep Indian festival and food words the way Indian families say them in English: "
-                  "kolam, Pongal, sakkarai pongal, moong dal, jaggery, ghee, diya, rangoli, Paati, Thatha. "
+                  "memory), and keep Indian festival, food and family words the way Indian families say them in English, for "
+                  "example: Diwali, diya, rangoli, Lohri, rewri, gajak, Makar Sankranti, til ladoo, Uttarayan, Pongal, kolam, "
+                  "sakkarai pongal, Bihu, pitha, Christmas, plum cake, Eid, sevaiyan, moong dal, jaggery, ghee, halwa, "
+                  "Nani, Dadi, Paati, Thatha, Amma, Baba. "
                   "Reply with only the translation.")
     out = llm(prompt, text, max_tokens=400)
     if out and dst == "en":
