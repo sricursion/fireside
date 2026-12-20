@@ -38,7 +38,7 @@ Each spoken turn is a single request to one Lambda:
 1. The browser records audio and downsamples it to 16 kHz PCM, the format Transcribe streaming takes directly.
 2. **Amazon Transcribe streaming** turns her Tamil (or Hindi, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati, Malayalam) into text in about the length of the clip. If streaming fails, it falls back to a batch job. A **custom vocabulary** teaches it Tamil festival words. Before we added it, Pongal was heard as கொங்கை and came out as "Congo".
 3. **Translation by a frontier language model.** Amazon Translate was our first engine, but on everyday Tamil it was not good enough for a grandmother's stories: "draw a kolam" came out as "put a ball", "moong dal" as "moss", and "sakkarai pongal" as "Pongal puddle". Custom terminology helped only a little. Every direction now goes through a language model with a festival glossary. The code tries **Amazon Bedrock** first; Bedrock isn't enabled on our account, so the live demo uses OpenAI `gpt-5.4-mini`, then `gpt-4.1-mini`. **Amazon Translate** with our custom terminology is the last fallback, so a turn never fails. We benchmarked four models on her real sentences before picking one: all were correct, and `gpt-5.4-mini` answers in about 1.5 s.
-4. **A natural voice speaks the translation.** We started with Amazon Polly (Kajal, neural), but it sounded robotic next to current speech models. Spoken translations now use OpenAI `gpt-4o-mini-tts`, with the cedar voice for English and marin for Tamil, Hindi, Kannada and Marathi, and delivery tuned to the listener (slower and gentler when the grandparent is listening). **Amazon Polly** is the fallback for English and Hindi, so a turn never goes silent.
+4. **A natural voice speaks the translation.** We started with Amazon Polly (Kajal, neural), but it sounded robotic next to current speech models. Spoken translations now use OpenAI `gpt-4o-mini-tts`, with the cedar voice for English and marin for all nine Indian languages, and delivery tuned to the listener (slower and gentler when the grandparent is listening). **Amazon Polly** is the fallback for English and Hindi, so a turn never goes silent.
 5. **Story titles.** Each of her answers gets a short chapter title for the storybook. The code tries **Amazon Bedrock** (Nova Lite) first. On our account Bedrock returned "Operation not allowed" (model access wasn't enabled in time), so the live demo's titles come from OpenAI `gpt-4o-mini` as a fallback.
 6. **Amazon S3** keeps her original recording and the spoken translation, privately, served by presigned links.
 7. **Amazon DynamoDB** stores every turn of a gathering. The storybook is a single query.
@@ -94,7 +94,7 @@ Where each AWS service is used:
 
 ## Language support, honestly
 
-Transcription and translation cover all ten languages. The natural voice speaks English, Hindi, Tamil, Kannada and Marathi; Bengali, Telugu, Punjabi, Gujarati and Malayalam are shown as text only for now.
+All ten languages are fully two-way: transcription, translation and a natural spoken voice for English, Hindi, Tamil, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati and Malayalam.
 
 ## Run it
 

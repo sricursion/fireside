@@ -38,18 +38,18 @@ table = boto3.resource("dynamodb").Table(TABLE)
 
 # code -> (Transcribe language code, how we speak it)
 # Polly has Indian voices only for Hindi and Indian English.
-# OpenAI TTS lists Tamil, Kannada and Marathi. The rest are text only.
+# Every language is spoken by the natural voice; Polly is the fallback for English and Hindi.
 LANGS = {
     "en": ("en-IN", "polly"),
     "hi": ("hi-IN", "polly"),
     "ta": ("ta-IN", "openai"),
     "kn": ("kn-IN", "openai"),
     "mr": ("mr-IN", "openai"),
-    "bn": ("bn-IN", None),
-    "te": ("te-IN", None),
-    "pa": ("pa-IN", None),
-    "gu": ("gu-IN", None),
-    "ml": ("ml-IN", None),
+    "bn": ("bn-IN", "openai"),
+    "te": ("te-IN", "openai"),
+    "pa": ("pa-IN", "openai"),
+    "gu": ("gu-IN", "openai"),
+    "ml": ("ml-IN", "openai"),
 }
 
 _openai_key = None
@@ -346,9 +346,9 @@ def speech_to_text(key, lang_code, fmt, tid):
     raise RuntimeError("transcription took too long")
 
 
-NATURAL_TTS = {"en", "hi", "ta", "kn", "mr"}  # languages the natural voice speaks well
+NATURAL_TTS = set(LANGS)  # the natural voice speaks all ten languages
 TTS_VOICE_EN = os.environ.get("TTS_VOICE_EN", "cedar")      # English
-TTS_VOICE_INDIC = os.environ.get("TTS_VOICE_INDIC", "marin")  # Tamil, Hindi, Kannada, Marathi
+TTS_VOICE_INDIC = os.environ.get("TTS_VOICE_INDIC", "marin")  # all Indian languages
 
 
 def text_to_speech(text, lang, slow=False):
