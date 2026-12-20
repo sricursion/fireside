@@ -142,7 +142,7 @@ def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     charge(len(heard) * 15e-6 + len(heard) * 2 * 16e-6)
     said = translate_text(heard, src, dst)
 
-    out_key, voice = None, LANGS[dst][1]
+    out_key, voice = None, ("natural" if dst in NATURAL_TTS and openai_key() else "polly" if dst in ("en", "hi") else None)
     mp3 = text_to_speech(said, dst, slow=speaker.startswith("young:"))  # slower when the elder listens
     if mp3:
         out_key = f"sessions/{sid}/{tid}-translated.mp3"
@@ -344,10 +344,20 @@ def speech_to_text(key, lang_code, fmt, tid):
     raise RuntimeError("transcription took too long")
 
 
+NATURAL_TTS = {"en", "hi", "ta", "kn", "mr"}  # languages the natural voice speaks well
+TTS_VOICE = os.environ.get("TTS_VOICE", "marin")
+
+
 def text_to_speech(text, lang, slow=False):
-    engine = LANGS[lang][1]
-    if engine == "polly":
-        # Kajal is bilingual: Indian English and Hindi, neural engine. A little slower for elders.
+    """Speak the translation in a natural human-sounding voice (OpenAI gpt-4o-mini-tts).
+
+    Amazon Polly's Kajal sounded robotic next to it, so Polly is now the fallback for English and Hindi.
+    """
+    if lang in NATURAL_TTS:
+        audio = natural_voice(text, lang, slow)
+        if audio:
+            return audio
+    if lang in ("en", "hi"):
         safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         ssml = f'<speak><prosody rate="{"88%" if slow else "100%"}">{safe}</prosody></speak>'
         r = polly.synthesize_speech(
@@ -355,22 +365,29 @@ def text_to_speech(text, lang, slow=False):
             LanguageCode="hi-IN" if lang == "hi" else "en-IN",
         )
         return r["AudioStream"].read()
-    if engine == "openai":
-        key = openai_key()
-        if not key:
-            return None
-        body = json.dumps({
-            "model": "gpt-4o-mini-tts", "voice": "coral", "input": text,
-            "instructions": ("Speak warmly and slowly and clearly, for an elderly grandparent, like family at a festive gathering."
-                             if slow else "Speak warmly, like family talking at a festive gathering."),
-        }).encode()
-        req = urllib.request.Request(
-            "https://api.openai.com/v1/audio/speech", data=body, method="POST",
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        )
+    return None
+
+
+def natural_voice(text, lang, slow):
+    key = openai_key()
+    if not key:
+        return None
+    name = LANG_NAMES[lang]
+    if slow:  # the grandparent is listening
+        instructions = (f"Speak {name} to an elderly grandparent at a family festival: warm, gentle, affectionate, clear and "
+                        "unhurried, with natural pauses, like a loving grandchild. Never robotic.")
+    else:
+        instructions = (f"Natural, warm, conversational {name} with a light Indian accent, like a grandchild happily retelling "
+                        "what grandma just said at a family festival. Expressive and human, never like an announcer.")
+    body = json.dumps({"model": "gpt-4o-mini-tts", "voice": TTS_VOICE, "input": text, "instructions": instructions}).encode()
+    try:
+        req = urllib.request.Request("https://api.openai.com/v1/audio/speech", data=body, method="POST",
+                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=25) as r:
             return r.read()
-    return None
+    except Exception as e:
+        print("natural voice unavailable:", type(e).__name__)
+        return None
 
 
 def openai_key():
