@@ -62,9 +62,12 @@ def handler(event, _context):
             return _json(200, turn(_body(event)))
         if method == "POST" and path == "/api/say":
             return _json(200, say(_body(event)))
+        if method == "POST" and path == "/api/question":
+            return _json(200, add_question(_body(event)))
         if method == "GET" and path == "/api/session":
             sid = (event.get("queryStringParameters") or {}).get("sid", "")
-            return _json(200, {"turns": session(sid)})
+            turns, cards = session(sid)
+            return _json(200, {"turns": turns, "cards": cards})
         return _json(404, {"error": "not found"})
     except ValueError as e:
         return _json(400, {"error": str(e)})
@@ -135,7 +138,7 @@ def _finish(sid, tid, speaker, src, dst, heard, src_key, kind):
     said = translate.translate_text(Text=heard, SourceLanguageCode=src, TargetLanguageCode=dst)["TranslatedText"]
 
     out_key, voice = None, LANGS[dst][1]
-    mp3 = text_to_speech(said, dst)
+    mp3 = text_to_speech(said, dst, slow=speaker.startswith("young:"))  # slower when the elder listens
     if mp3:
         out_key = f"sessions/{sid}/{tid}-translated.mp3"
         s3.put_object(Bucket=BUCKET, Key=out_key, Body=mp3, ContentType="audio/mpeg")
@@ -238,12 +241,14 @@ def speech_to_text(key, lang_code, fmt, tid):
     raise RuntimeError("transcription took too long")
 
 
-def text_to_speech(text, lang):
+def text_to_speech(text, lang, slow=False):
     engine = LANGS[lang][1]
     if engine == "polly":
-        # Kajal is bilingual: Indian English and Hindi, neural engine.
+        # Kajal is bilingual: Indian English and Hindi, neural engine. A little slower for elders.
+        safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        ssml = f'<speak><prosody rate="{"88%" if slow else "100%"}">{safe}</prosody></speak>'
         r = polly.synthesize_speech(
-            Text=text, VoiceId="Kajal", Engine="neural", OutputFormat="mp3",
+            Text=ssml, TextType="ssml", VoiceId="Kajal", Engine="neural", OutputFormat="mp3",
             LanguageCode="hi-IN" if lang == "hi" else "en-IN",
         )
         return r["AudioStream"].read()
@@ -253,7 +258,8 @@ def text_to_speech(text, lang):
             return None
         body = json.dumps({
             "model": "gpt-4o-mini-tts", "voice": "coral", "input": text,
-            "instructions": "Speak warmly and slowly, like family talking at a festive gathering.",
+            "instructions": ("Speak warmly and slowly and clearly, for an elderly grandparent, like family at a festive gathering."
+                             if slow else "Speak warmly, like family talking at a festive gathering."),
         }).encode()
         req = urllib.request.Request(
             "https://api.openai.com/v1/audio/speech", data=body, method="POST",
@@ -276,12 +282,30 @@ def openai_key():
     return _openai_key
 
 
+def add_question(req):
+    """A relative (maybe abroad) adds a question for the elder before the gathering."""
+    sid = _clean(req.get("sid"))
+    text = " ".join((req.get("text") or "").split())[:200]
+    who = " ".join((req.get("from") or "").split())[:40]
+    if len(text) < 5:
+        raise ValueError("write a question of at least a few words")
+    existing = table.query(KeyConditionExpression=Key("sid").eq(sid) & Key("tid").begins_with("card#"),
+                           Select="COUNT")["Count"]
+    if existing >= 30:
+        raise ValueError("this gathering already has 30 family questions")
+    tid = f"card#{int(time.time() * 1000)}-{uuid.uuid4().hex[:4]}"
+    table.put_item(Item={"sid": sid, "tid": tid, "text": text, "from": who, "at": Decimal(int(time.time()))})
+    return {"text": text, "from": who}
+
+
 def session(sid):
     sid = _clean(sid)
     items = table.query(
         KeyConditionExpression=Key("sid").eq(sid)
     )["Items"]
-    return [_public(i) for i in items]
+    turns = [_public(i) for i in items if not i["tid"].startswith("card#")]
+    cards = [{"text": i["text"], "from": i.get("from", "")} for i in items if i["tid"].startswith("card#")]
+    return turns, cards
 
 
 def _public(item):

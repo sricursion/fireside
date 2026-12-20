@@ -1,8 +1,12 @@
 # Fireside
 
-Hear your grandparents' stories this holiday, in any language, and keep every one.
+Grandma's stories, in every language. Talk with your grandparents in their language this holiday, and keep every story they tell, in their own voice.
 
-![Fireside on AWS](docs/architecture.svg)
+![The conversation](docs/conversation.jpg)
+
+![The storybook keepsake](docs/storybook.jpg)
+
+*UI shown with sample text. The demo video shows a real conversation.*
 
 ## Who it's for, and why this season
 
@@ -14,11 +18,14 @@ The winter festival season (Pongal, Christmas, Lohri, Sankranti, the wedding sea
 
 Fireside sits on one phone between them.
 
-1. **Ask.** Priya taps a question card, such as "What did your family cook for Pongal?" The cards follow the occasion she picked. Fireside asks Paati in Tamil, out loud.
+0. **Before the visit.** Priya sends an invite link to the cousins. Arjun in Toronto adds "What was your first Pongal in Chennai like?" and it appears on the phone at the gathering as a card marked "from Arjun".
+1. **Ask.** Priya taps a question card, such as "What did your family cook for Pongal?" The cards follow the occasion she picked. Fireside asks Paati in Tamil, out loud and a little slower, so it's easy to follow.
 2. **Listen.** Paati taps her own button, which says "பேச தட்டவும்" ("tap to speak") in her script, and answers in Tamil. A few seconds later Priya reads and hears it in English.
 3. **Keep.** Every answer is saved with Paati's own recording. At the end of the evening there is a storybook, "Paati's Pongal stories". Each chapter is titled, holds her words in Tamil with the English translation, and has a button to hear her tell it. One tap sends it to family on WhatsApp, and it prints to PDF.
 
 What makes it more than a translator: the conversation becomes a keepsake. Translation apps forget the moment it ends. Fireside keeps her voice.
+
+![Fireside on AWS](docs/architecture.svg)
 
 ## How it's built on AWS
 
@@ -51,6 +58,23 @@ Where each AWS service is used:
 - **Self-destruct.** At `ExpiryAt` (27 Dec 2026, 20:00 IST) an EventBridge Scheduler job runs a cleanup Lambda. It empties and deletes the buckets, deletes the OpenAI key and the deployer IAM user, then deletes the stack. The cleanup role itself has to outlive the deletion, so it is stripped of every permission at the end and left empty (delete it with `aws iam delete-role`). S3 lifecycle rules and an IAM time condition are backstops.
 - **Least privilege.** Each Lambda role can touch only its own bucket, table and parameter.
 
+## Tested
+
+`tests/test_app.py` runs the whole backend against in-memory AWS fakes:
+
+- an elder's turn end to end (WAV kept, translated, spoken, titled, stored)
+- question cards spoken slower to the elder in Hindi
+- Tamil without a voice falling back to text
+- SSML escaping
+- family questions plus the storybook
+- input validation
+- the cost cap refusing new turns
+- streaming falling back to batch
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
 ## Design choices
 
 - **The elder's button is in her script.** She doesn't have to read English to take her turn.
@@ -77,5 +101,4 @@ The deploy prints `AppUrl`. Open it on a phone, allow the microphone, pick the e
 ## What's next
 
 - A family voice, so the translation sounds like her (Polly custom voices, with her consent).
-- A shared link so cousins abroad can add their own questions before the visit.
 - Voices for the five text-only languages as they become available.

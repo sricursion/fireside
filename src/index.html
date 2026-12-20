@@ -2,93 +2,196 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fireside</title>
 <meta name="description" content="Hear your grandparents' stories this holiday, in any language, and keep every one.">
+<meta name="theme-color" content="#140d09">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Kannada:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#fbf7f1; --ink:#2a2420; --muted:#6f655c; --line:#e6ddd2; --elder:#8a3b12; --young:#1f4e6b; --paper:#fffdf9; --rec:#c0392b; }
-  * { box-sizing: border-box; }
-  body { margin:0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  header, main { max-width:760px; margin:0 auto; padding:0 18px; }
-  header { padding-top:18px; }
-  h1 { margin:0; font-size:28px; letter-spacing:.3px; }
-  header p { margin:2px 0 0; color:var(--muted); }
-  main { padding-bottom:210px; }
-  .steps { display:flex; gap:8px; margin:14px 0 4px; flex-wrap:wrap; }
-  .steps span { font-size:13px; background:#fff; border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:var(--muted); }
-  .steps b { color:var(--ink); }
-  details.setup { margin:12px 0 4px; background:#fff; border:1px solid var(--line); border-radius:12px; }
-  details.setup summary { cursor:pointer; padding:10px 14px; font-weight:600; list-style:none; }
-  details.setup summary::after { content:'Change'; float:right; font-weight:400; color:var(--young); }
+  :root {
+    --night:#140d09; --ink:#f4eadf; --muted:#b8a796; --faint:#7d6d5f;
+    --surface:rgba(255,236,214,.055); --surface2:rgba(255,236,214,.09); --line:rgba(255,222,190,.13);
+    --ember:#f0883e; --ember2:#ffb26b; --elder:#f0883e; --young:#8fc4d6;
+    --paper:#fbf4e8; --paperInk:#2b211b;
+    --sans: Inter, "Noto Sans Tamil", "Noto Sans Devanagari", "Noto Sans Kannada", system-ui, sans-serif;
+    --serif: Fraunces, Georgia, "Noto Sans Tamil", "Noto Sans Devanagari", serif;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--night); }
+  body { margin:0; min-height:100vh; font:16px/1.55 var(--sans); color:var(--ink);
+    background:
+      radial-gradient(900px 520px at 50% 108%, rgba(240,136,62,.30), transparent 60%),
+      radial-gradient(600px 300px at 15% -10%, rgba(143,196,214,.08), transparent 60%),
+      var(--night);
+    background-attachment:fixed; }
+  button { font:inherit; color:inherit; }
+  .wrap { max-width:780px; margin:0 auto; padding:0 20px; }
+
+  /* hero */
+  header.hero { display:grid; grid-template-columns:1fr 210px; gap:20px; align-items:center; padding-top:28px; }
+  .brand { font:600 13px/1 var(--sans); letter-spacing:.22em; text-transform:uppercase; color:var(--ember2); }
+  h1 { font:400 44px/1.05 var(--serif); margin:10px 0 10px; letter-spacing:-.01em; }
+  h1 em { color:var(--ember2); font-style:italic; }
+  .lede { color:var(--muted); margin:0; max-width:46ch; }
+  .hearth { width:210px; height:auto; filter:drop-shadow(0 18px 40px rgba(240,136,62,.25)); }
+  .flame { transform-origin:105px 150px; animation:flick 2.6s ease-in-out infinite; }
+  .flame.b { animation-duration:1.9s; animation-delay:-.6s; }
+  @keyframes flick { 0%,100% { transform:scale(1,1); } 40% { transform:scale(.94,1.06); } 70% { transform:scale(1.04,.97); } }
+
+  /* setup */
+  details.setup { margin:22px 0 0; background:var(--surface); border:1px solid var(--line); border-radius:18px; }
+  details.setup summary { cursor:pointer; padding:14px 18px; list-style:none; display:flex; align-items:center; gap:12px; }
+  details.setup summary::-webkit-details-marker { display:none; }
+  .tonight { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); white-space:nowrap; }
+  #summary { font-weight:600; flex:1; }
+  details.setup summary::after { content:'Change'; color:var(--ember2); font-size:14px; }
   details.setup[open] summary::after { content:'Done'; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 14px 14px; }
-  .grid label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
-  .grid input, .grid select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; font:inherit; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:4px 18px 18px; }
+  .grid label { display:block; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); margin-bottom:6px; }
+  .grid input, .grid select { width:100%; padding:12px 12px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.25); color:var(--ink); font:inherit; }
+  .grid select option { color:#000; }
   .full { grid-column:1/-1; }
-  h2 { font-size:13px; font-weight:600; color:var(--muted); margin:18px 0 8px; text-transform:uppercase; letter-spacing:.5px; }
-  .cards { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; scroll-snap-type:x mandatory; }
-  .cards button { flex:0 0 auto; max-width:230px; text-align:left; font:inherit; font-size:14px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#fff; cursor:pointer; scroll-snap-align:start; }
-  .cards button:hover, .cards button:focus-visible { border-color:var(--young); outline:none; }
-  #log { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
-  .empty { color:var(--muted); text-align:center; padding:28px 8px; border:1px dashed var(--line); border-radius:12px; }
-  .turn { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; max-width:90%; }
-  .turn.elder { align-self:flex-start; border-left:4px solid var(--elder); }
-  .turn.young { align-self:flex-end; border-left:4px solid var(--young); }
-  .who { font-size:13px; color:var(--muted); }
-  .heard { margin:4px 0; }
-  .said { margin:4px 0; font-size:19px; font-weight:600; }
-  .turn.young .said { font-size:22px; }  /* the elder reads this one: make it big */
-  .row { display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; align-items:center; }
-  .row button { font:inherit; font-size:14px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:#faf6f0; cursor:pointer; }
-  .note { font-size:12px; color:var(--muted); }
-  .pending { color:var(--muted); font-style:italic; }
-  .error { color:var(--rec); }
-  .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(251,247,241,.97); border-top:1px solid var(--line); padding:12px 18px 14px; }
-  .bar .inner { max-width:760px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .talk { font:inherit; padding:14px 10px; border-radius:16px; border:0; color:#fff; cursor:pointer; min-height:84px; }
-  .talk .l1 { display:block; font-size:18px; font-weight:700; }
-  .talk .l2 { display:block; font-size:16px; opacity:.92; margin-top:2px; }
-  .talk.elder { background:var(--elder); }
-  .talk.young { background:var(--young); }
-  .talk.rec { background:var(--rec); }
-  .talk:disabled { opacity:.45; cursor:default; }
-  .meter { height:6px; background:rgba(255,255,255,.3); border-radius:3px; margin-top:8px; overflow:hidden; display:none; }
-  .talk.rec .meter { display:block; }
-  .meter i { display:block; height:100%; width:0; background:#fff; transition:width .08s; }
-  .hint { grid-column:1/-1; text-align:center; font-size:13px; color:var(--muted); }
-  .links { margin-top:24px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
-  .links a, .links button.link { color:var(--young); background:none; border:0; font:inherit; padding:0; cursor:pointer; text-decoration:underline; }
-  /* storybook */
-  body.book .steps, body.book details.setup, body.book .bar, body.book .cards, body.book h2.ask, body.book #log { display:none; }
+
+  /* prompts */
+  h2 { font:600 12px/1 var(--sans); letter-spacing:.16em; text-transform:uppercase; color:var(--faint); margin:28px 0 12px; }
+  .cards { display:flex; gap:12px; overflow-x:auto; padding:2px 2px 10px; scroll-snap-type:x mandatory; scrollbar-width:thin; scrollbar-color:rgba(255,222,190,.22) transparent; }
+  .cards::-webkit-scrollbar { height:6px; } .cards::-webkit-scrollbar-thumb { background:rgba(255,222,190,.22); border-radius:3px; } .cards::-webkit-scrollbar-track { background:transparent; }
+  .cards button { flex:0 0 auto; width:220px; min-height:104px; text-align:left; padding:16px; border-radius:16px; border:1px solid var(--line);
+    background:var(--surface); cursor:pointer; scroll-snap-align:start; font:400 17px/1.35 var(--serif); transition:transform .15s, border-color .15s, background .15s; }
+  .cards button:hover, .cards button:focus-visible { transform:translateY(-2px); border-color:rgba(240,136,62,.6); background:var(--surface2); outline:none; }
+  .cards button.fam { border-color:rgba(255,178,107,.45); background:linear-gradient(180deg, rgba(240,136,62,.14), rgba(240,136,62,.04)); }
+  .cards button.fam small { display:block; margin-top:10px; font:600 11px/1 var(--sans); letter-spacing:.1em; text-transform:uppercase; color:var(--ember2); }
+
+  /* conversation */
+  #log { display:flex; flex-direction:column; gap:16px; margin-top:22px; }
+  .empty { color:var(--muted); text-align:center; padding:34px 16px; border:1px dashed var(--line); border-radius:18px; font:italic 400 18px/1.4 var(--serif); }
+  .turn { position:relative; max-width:86%; padding:14px 18px 14px; border-radius:20px; background:var(--surface); border:1px solid var(--line); }
+  .turn::before { content:attr(data-initial); position:absolute; top:-12px; width:30px; height:30px; border-radius:50%; display:grid; place-items:center;
+    font:600 13px/1 var(--sans); color:var(--night); }
+  .turn.elder { align-self:flex-start; margin-left:14px; border-top-left-radius:6px; }
+  .turn.elder::before { left:-14px; background:var(--elder); box-shadow:0 0 0 4px rgba(240,136,62,.18); }
+  .turn.young { align-self:flex-end; margin-right:14px; border-top-right-radius:6px; }
+  .turn.young::before { right:-14px; background:var(--young); box-shadow:0 0 0 4px rgba(143,196,214,.16); }
+  .who { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); }
+  .heard { margin:6px 0 4px; color:var(--muted); }
+  .said { margin:2px 0 4px; font:400 22px/1.35 var(--serif); }
+  .turn.young .said { font-size:25px; }  /* the elder reads this one */
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  .row button { font-size:13px; font-weight:500; padding:7px 12px 7px 10px; border-radius:999px; border:1px solid var(--line); background:rgba(0,0,0,.2); cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
+  .row button::before { content:''; width:0; height:0; border-left:8px solid var(--ember2); border-top:5px solid transparent; border-bottom:5px solid transparent; }
+  .row button:hover { border-color:rgba(240,136,62,.6); }
+  .note { font-size:12px; color:var(--faint); }
+  .pending { color:var(--muted); font-style:italic; display:flex; align-items:center; gap:10px; }
+  .pending::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--ember); animation:glow 1s ease-in-out infinite; }
+  .pending.error::before { display:none; }
+  @keyframes glow { 50% { opacity:.25; transform:scale(.7); } }
+  .error { color:#ff9b8a; }
+
+  /* dock */
+  main { padding-bottom:230px; }
+  .dock { position:fixed; left:50%; bottom:max(16px, env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(560px, calc(100% - 24px));
+    background:rgba(28,19,14,.82); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--line); border-radius:28px; padding:14px; box-shadow:0 20px 60px rgba(0,0,0,.45); }
+  .dock .inner { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .talk { display:flex; align-items:center; gap:12px; text-align:left; padding:10px 14px 10px 10px; border-radius:20px; border:1px solid var(--line); background:var(--surface); cursor:pointer; min-height:78px; }
+  .talk .mic { flex:0 0 auto; width:56px; height:56px; border-radius:50%; display:grid; place-items:center; position:relative; }
+  .talk.elder .mic { background:radial-gradient(circle at 35% 30%, var(--ember2), var(--ember)); color:#2a160a; }
+  .talk.young .mic { background:radial-gradient(circle at 35% 30%, #c3e2ec, var(--young)); color:#0d2731; }
+  .talk .mic svg { width:24px; height:24px; }
+  .talk .txt { min-width:0; }
+  .talk .l1 { display:block; font-weight:700; font-size:16px; }
+  .talk .l2 { display:block; font-size:15px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .talk.rec { border-color:rgba(255,120,100,.7); background:rgba(255,110,90,.12); }
+  .talk.rec .mic { background:#ff6b57; color:#fff; }
+  .talk.rec .mic::after { content:''; position:absolute; inset:-6px; border-radius:50%; border:2px solid #ff6b57; animation:ring 1.2s ease-out infinite; }
+  @keyframes ring { from { transform:scale(.9); opacity:1; } to { transform:scale(1.35); opacity:0; } }
+  .talk:disabled { opacity:.35; cursor:default; }
+  .wave { display:none; gap:3px; align-items:center; height:22px; margin-top:4px; }
+  .talk.rec .wave { display:flex; }
+  .talk.rec .l2 { display:none; }
+  .wave i { width:4px; height:20%; border-radius:2px; background:#ff9b8a; transition:height .08s; }
+  .hint { grid-column:1/-1; text-align:center; font-size:12px; color:var(--faint); margin-top:2px; }
+
+  .links { margin-top:30px; display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  .links a, .links button.link { color:var(--ember2); background:none; border:0; padding:0; cursor:pointer; font-weight:600; text-decoration:none; border-bottom:1px solid rgba(255,178,107,.35); }
+  .links .note { flex-basis:100%; }
+
+  /* ask page (relatives) */
+  #askView { display:none; }
+  body.ask #askView { display:block; }
+  body.ask .setup, body.ask .dock, body.ask h2.ask, body.ask .cards, body.ask #log, body.ask .links { display:none; }
+  .sheet { background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:24px; margin-top:24px; }
+  .sheet h3 { font:400 30px/1.15 var(--serif); margin:0 0 6px; }
+  .sheet textarea, .sheet input { width:100%; padding:12px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.25); color:var(--ink); font:inherit; margin:6px 0 14px; }
+  .sheet label { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
+  .go { font-weight:700; padding:13px 20px; border-radius:999px; border:0; background:linear-gradient(180deg, var(--ember2), var(--ember)); color:#2a160a; cursor:pointer; }
+  #askList { padding-left:18px; color:var(--muted); }
+  #askList li { margin:6px 0; }
+
+  /* storybook: a printed keepsake */
   #book { display:none; }
   body.book #book { display:block; }
-  #book .page { background:var(--paper); border:1px solid var(--line); border-radius:6px; padding:36px 40px; margin-top:16px; font-family: Georgia, "Times New Roman", serif; }
-  #book h3 { font-size:30px; margin:0 0 4px; font-weight:normal; }
-  #book .sub { color:var(--muted); margin:0 0 28px; font-family:system-ui, sans-serif; font-size:14px; }
-  #book .entry { margin:0 0 26px; padding-bottom:22px; border-bottom:1px dashed var(--line); }
-  #book h4 { font-size:21px; margin:0 0 6px; font-weight:normal; color:var(--elder); }
-  #book .q { font-style:italic; color:var(--muted); margin:0 0 8px; }
-  #book .orig { font-size:18px; margin:0 0 6px; }
-  #book .en { font-size:20px; margin:0 0 8px; line-height:1.45; }
+  body.book .setup, body.book .dock, body.book .cards, body.book h2.ask, body.book #log { display:none; }
+  .page { counter-reset:chapter; background:var(--paper); color:var(--paperInk); border-radius:6px; padding:56px 56px 40px; margin-top:28px;
+    box-shadow:0 30px 80px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.04); font-family:var(--serif); }
+  .cover { text-align:center; padding-bottom:28px; margin-bottom:34px; border-bottom:1px solid rgba(43,33,27,.15); }
+  .cover .brand { color:#a6541c; }
+  #bookTitle { font:italic 400 48px/1.05 var(--serif); margin:14px 0 10px; }
+  #bookSub { color:#7a6a5c; margin:0; font:15px/1.5 var(--sans); }
+  .entry { counter-increment:chapter; margin:0 0 34px; padding-bottom:30px; border-bottom:1px solid rgba(43,33,27,.12); }
+  .entry::before { content:'Chapter ' counter(chapter); display:block; font:600 11px/1 var(--sans); letter-spacing:.2em; text-transform:uppercase; color:#a6541c; margin-bottom:10px; }
+  .entry h4 { font:400 28px/1.2 var(--serif); margin:0 0 10px; }
+  .entry .q { font-style:italic; color:#7a6a5c; margin:0 0 14px; }
+  .entry .orig { font-size:19px; margin:0 0 10px; color:#4a3b31; }
+  .entry .en { font-size:21px; line-height:1.55; margin:0 0 12px; }
+  .entry .en::first-letter { float:left; font-size:3.2em; line-height:.85; padding:6px 8px 0 0; color:#a6541c; }
+  .page .row button { background:#f3e7d6; border-color:rgba(43,33,27,.15); color:var(--paperInk); }
+  .page .row button::before { border-left-color:#a6541c; }
+  .page .sub { color:#7a6a5c; }
+
+  @media (max-width:600px) {
+    header.hero { grid-template-columns:1fr 96px; padding-top:18px; }
+    .hearth { width:96px; }
+    h1 { font-size:32px; }
+    .grid { grid-template-columns:1fr; }
+    .tonight { display:none; }
+    .page { padding:30px 22px; }
+    #bookTitle { font-size:36px; }
+    .talk { gap:8px; padding:8px; }
+    .talk .mic { width:46px; height:46px; }
+    .talk .l2 { font-size:13px; }
+  }
   @media (hover:none) { .kbd { display:none; } }
-  @media (max-width:520px) { .grid { grid-template-columns:1fr; } #book .page { padding:24px 20px; } }
-  @media print { .bar, .links, .row button, header p, .steps { display:none; } #book .page { border:0; padding:0; } }
+  @media print {
+    html, body { background:#fff; }
+    header.hero, .dock, .links, .row button, .setup { display:none; }
+    .page { box-shadow:none; padding:0; margin:0; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Fireside</h1>
-  <p>Hear your grandparents' stories this holiday, in any language, and keep every one.</p>
+<div class="wrap">
+<header class="hero">
+  <div>
+    <div class="brand">Fireside</div>
+    <h1>Grandma's stories, <em>in every language.</em></h1>
+    <p class="lede">Talk with your grandparents in their language this holiday, and keep every story they tell, in their own voice.</p>
+  </div>
+  <svg class="hearth" viewBox="0 0 210 190" aria-hidden="true">
+    <path d="M18 186 V70 Q105 -8 192 70 V186 Z" fill="#2a1a12" stroke="rgba(255,222,190,.18)" stroke-width="2"/>
+    <path d="M48 186 V96 Q105 46 162 96 V186 Z" fill="#0d0806"/>
+    <ellipse cx="105" cy="182" rx="62" ry="8" fill="#f0883e" opacity=".35"/>
+    <path class="flame" d="M105 176 C72 172 70 140 88 120 C90 134 98 138 100 128 C102 112 96 100 108 84 C112 104 132 112 130 140 C138 132 140 124 138 118 C152 138 146 172 105 176 Z" fill="#f0883e"/>
+    <path class="flame b" d="M105 176 C86 174 84 154 96 140 C98 150 104 152 106 144 C108 134 106 126 112 118 C116 132 128 140 124 158 C122 170 116 176 105 176 Z" fill="#ffc278"/>
+    <rect x="70" y="174" width="70" height="8" rx="4" fill="#5a3522"/>
+    <circle cx="36" cy="160" r="9" fill="#f4eadf" opacity=".9"/><path d="M24 186 Q36 160 48 186 Z" fill="#f4eadf" opacity=".9"/>
+    <circle cx="178" cy="150" r="11" fill="#8fc4d6"/><path d="M162 186 Q178 156 194 186 Z" fill="#8fc4d6"/>
+  </svg>
 </header>
 <main>
-  <div class="steps">
-    <span><b>1</b> Tap a question below</span>
-    <span><b>2</b> Hold the phone near her and tap her button</span>
-    <span><b>3</b> Open the storybook at the end</span>
-  </div>
-
   <details class="setup" id="setup">
-    <summary id="summary"></summary>
+    <summary><span class="tonight">Tonight by the fire</span><span id="summary"></span></summary>
     <div class="grid">
       <div><label for="elderName">Elder's name</label><input id="elderName" value="Paati"></div>
       <div><label for="elderLang">Elder speaks</label>
@@ -108,28 +211,46 @@
     </div>
   </details>
 
-  <h2 class="ask">Not sure what to ask? Tap one, it's asked in her language</h2>
+  <h2 class="ask">Ask her something. It's asked in her language.</h2>
   <div class="cards" id="cards"></div>
 
-  <div id="log"><div class="empty" id="empty">Your conversation will appear here. Start with a question above.</div></div>
+  <div id="log"><div class="empty" id="empty">Pick a question above, then pass her the phone.</div></div>
 
   <div id="book"><div class="page">
-    <h3 id="bookTitle"></h3>
-    <p class="sub" id="bookSub"></p>
+    <div class="cover">
+      <div class="brand">A Fireside keepsake</div>
+      <h3 id="bookTitle"></h3>
+      <p id="bookSub"></p>
+    </div>
     <div id="entries"></div>
+  </div></div>
+
+  <div id="askView"><div class="sheet">
+    <h3 id="askTitle"></h3>
+    <p class="note" id="askSub" style="font-size:14px;margin:0 0 18px"></p>
+    <label for="askText">Your question</label>
+    <textarea id="askText" rows="3" maxlength="200" placeholder="What was your first Pongal in Chennai like?"></textarea>
+    <label for="askFrom">Your name</label>
+    <input id="askFrom" maxlength="40" placeholder="Arjun">
+    <button class="go" id="askSend">Add my question</button>
+    <p class="note" id="askMsg"></p>
+    <h2>Questions the family has added</h2>
+    <ul id="askList"></ul>
   </div></div>
 
   <div class="links">
     <a id="bookLink" href="#">Open the storybook</a>
+    <button class="link" id="inviteBtn">Invite family to add questions</button>
     <a id="talkLink" href="#" hidden>Back to the conversation</a>
     <button class="link" id="shareBtn" hidden>Send to family</button>
     <button class="link" id="printBtn" hidden>Print or save as PDF</button>
     <span class="note">Translated voices are AI-generated. Her own recording is always kept.</span>
   </div>
 </main>
-<div class="bar"><div class="inner">
-  <button class="talk elder" id="btnElder"><span class="l1"></span><span class="l2"></span><span class="meter"><i></i></span></button>
-  <button class="talk young" id="btnYoung"><span class="l1"></span><span class="l2"></span><span class="meter"><i></i></span></button>
+</div>
+<div class="dock"><div class="inner">
+  <button class="talk elder" id="btnElder"><span class="mic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></span><span class="txt"><span class="l1"></span><span class="l2"></span><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></button>
+  <button class="talk young" id="btnYoung"><span class="mic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></span><span class="txt"><span class="l1"></span><span class="l2"></span><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span></button>
   <div class="hint" id="hint">Tap to start talking, tap again when done.<span class="kbd"> Keyboard: N for elder, M for you.</span></div>
 </div></div>
 <script>
@@ -139,6 +260,8 @@ let sid = params.get('sid') || localStorage.getItem('fireside-sid');
 if (!sid) sid = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 localStorage.setItem('fireside-sid', sid);
 const isBook = params.get('view') === 'book';
+const isAsk = params.get('view') === 'ask';
+if (isAsk) document.body.classList.add('ask');
 const bookUrl = location.origin + location.pathname + '?sid=' + sid + '&view=book';
 if (isBook) document.body.classList.add('book');
 $('bookLink').href = bookUrl; $('talkLink').href = '?sid=' + sid;
@@ -149,6 +272,7 @@ const TAP = { ta:'பேச தட்டவும்', hi:'बोलने क�
   te:'మాట్లాడటానికి నొక్కండి', pa:'ਬੋਲਣ ਲਈ ਦਬਾਓ', gu:'બોલવા માટે દબાવો', ml:'സംസാരിക്കാൻ അമർത്തുക', en:'Tap to speak' };
 const LANG = { ta:'Tamil', hi:'Hindi', kn:'Kannada', mr:'Marathi', bn:'Bengali', te:'Telugu', pa:'Punjabi', gu:'Gujarati', ml:'Malayalam', en:'English' };
 
+let familyCards = [];
 const FIELDS = ['elderName', 'elderLang', 'youngName', 'youngLang', 'occasion'];
 for (const id of FIELDS) {
   const v = localStorage.getItem('fireside-' + id); if (v) $(id).value = v;
@@ -177,6 +301,11 @@ function refresh() {
   label('btnElder', n + ' speaks', TAP[el]);
   label('btnYoung', me === 'Me' ? 'I speak' : me + ' speaks', TAP[yl]);
   $('cards').innerHTML = '';
+  for (const c of familyCards) {
+    const b = document.createElement('button'); b.className = 'fam'; b.onclick = () => ask(c.text);
+    b.append(c.text, Object.assign(document.createElement('small'), { textContent: 'from ' + (c.from || 'family') }));
+    $('cards').appendChild(b);
+  }
   for (const q of questions(n, occ())) {
     const b = document.createElement('button'); b.textContent = q; b.onclick = () => ask(q);
     $('cards').appendChild(b);
@@ -196,11 +325,14 @@ async function start(who) {
   srcNode = ctx.createMediaStreamSource(stream);
   node = new AudioWorkletNode(ctx, 'r');
   buf = [];
-  const bar = $(who === 'elder' ? 'btnElder' : 'btnYoung').querySelector('.meter i');
+  const bars = [...$(who === 'elder' ? 'btnElder' : 'btnYoung').querySelectorAll('.wave i')];
+  let n = 0;
   node.port.onmessage = e => {
     buf.push(e.data);
+    if (++n % 3) return;  // repaint the waveform every ~8 ms of audio x3
     let peak = 0; for (const s of e.data) peak = Math.max(peak, Math.abs(s));
-    bar.style.width = Math.min(100, peak * 140) + '%';
+    const lvl = Math.min(1, peak * 3);
+    bars.forEach((b, i) => { b.style.height = Math.max(15, Math.round(lvl * (60 + 40 * Math.sin(i * 1.7 + n / 4)))) + '%'; });
   };
   srcNode.connect(node);
   active = who; t0 = Date.now(); tick(); timer = setInterval(tick, 250);
@@ -274,6 +406,7 @@ function add(who, text) {
   $('empty')?.remove();
   const d = document.createElement('div');
   d.className = 'turn ' + who;
+  d.dataset.initial = ((who === 'elder' ? $('elderName').value : $('youngName').value) || '?').trim()[0].toUpperCase();
   d.appendChild(el('div', 'pending', text));
   $('log').appendChild(d); d.scrollIntoView({ behavior: 'smooth', block: 'end' });
   return d;
@@ -294,9 +427,10 @@ function unlock() {
 function play(url) { player.src = url; player.play().catch(() => {}); }
 document.addEventListener('pointerdown', unlock, { once: true });
 document.addEventListener('keydown', unlock, { once: true });
-const name = t => t.speaker.split(':').slice(1).join(':');
+const name = t => { const n = t.speaker.split(':').slice(1).join(':'); return n === 'Me' ? 'You' : n; };
 function fill(card, t, autoplay) {
   card.innerHTML = '';
+  card.dataset.initial = (name(t) || '?').trim()[0].toUpperCase();
   const who = el('div', 'who', name(t) + (t.kind === 'question' ? ' asked' : ' said'));
   const row = el('div', 'row');
   if (t.original_audio) row.appendChild(btn('Play ' + name(t) + "'s voice", t.original_audio));
@@ -339,14 +473,38 @@ function book(turns) {
   }
   if (!$('entries').children.length) $('entries').appendChild(el('p', 'sub', 'No stories yet. Go back and ask her something.'));
 }
+$('inviteBtn').onclick = async () => {
+  const url = location.origin + location.pathname + '?sid=' + sid + '&view=ask&for=' + encodeURIComponent($('elderName').value) + '&occ=' + encodeURIComponent(occ());
+  const text = `Add a question for ${$('elderName').value} before ${occ()}. I'll ask her in her language and keep her answer for all of us`;
+  if (navigator.share) { try { await navigator.share({ title: 'Fireside', text, url }); return; } catch {} }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + ': ' + url), '_blank');
+};
+function askPage(cards) {
+  const who = params.get('for') || 'Grandma', o = params.get('occ') || 'the holidays';
+  $('askTitle').textContent = `Add a question for ${who}`;
+  $('askSub').textContent = `It will be asked in her language at ${o}, and her answer kept in the family storybook.`;
+  const list = () => { $('askList').innerHTML = ''; for (const c of cards) $('askList').appendChild(el('li', '', c.text + (c.from ? ' \u2014 ' + c.from : ''))); };
+  list();
+  $('askSend').onclick = async () => {
+    const text = $('askText').value.trim(), from = $('askFrom').value.trim();
+    try {
+      const res = await fetch('api/question', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sid, text, from }) });
+      const data = await res.json().catch(() => ({ error: 'the server is busy, try again' }));
+      if (!res.ok) throw new Error(data.error);
+      cards.push(data); list(); $('askText').value = ''; $('askMsg').textContent = 'Added. Thank you!';
+    } catch (e) { $('askMsg').textContent = 'Could not add it: ' + e.message; }
+  };
+}
 async function load() {
   try {
     const res = await fetch('api/session?sid=' + encodeURIComponent(sid));
-    if (!res.ok) return;
-    const { turns } = await res.json();
+    if (!res.ok) { if (isAsk) askPage([]); return; }
+    const { turns, cards = [] } = await res.json();
+    if (isAsk) return askPage(cards);
+    familyCards = cards; refresh();
     if (isBook) return book(turns);
     for (const t of turns) fill(add(t.speaker.split(':')[0], ''), t, false);
-  } catch {}
+  } catch { if (isAsk) askPage([]); }
 }
 load();
 </script>
