@@ -8,6 +8,8 @@ Grandma's stories, in every language. Talk with your grandparents in their langu
 
 *UI shown with sample text. The demo video shows a real conversation.*
 
+**Live:** https://22ofdxj7vquf5lmjlw35wcmbxq0djrcs.lambda-url.ap-south-1.on.aws/ (no sign-up; allow the microphone)
+
 ## Who it's for, and why this season
 
 Priya grew up in Bangalore and speaks English. Her Paati speaks Tamil. Every Pongal, and at every winter wedding, the family is in one room. Priya and Paati smile at each other and say very little. Paati has sixty years of stories, recipes and songs, and nobody in the next generation can follow them.
@@ -32,10 +34,10 @@ What makes it more than a translator: the conversation becomes a keepsake. Trans
 Each spoken turn is a single request to one Lambda:
 
 1. The browser records audio and downsamples it to 16 kHz PCM, the format Transcribe streaming takes directly.
-2. **Amazon Transcribe streaming** turns her Tamil (or Hindi, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati, Malayalam) into text in about the length of the clip. If streaming fails, it falls back to a batch job.
-3. **Amazon Translate** translates it.
+2. **Amazon Transcribe streaming** turns her Tamil (or Hindi, Kannada, Marathi, Bengali, Telugu, Punjabi, Gujarati, Malayalam) into text in about the length of the clip. If streaming fails, it falls back to a batch job. A **custom vocabulary** teaches it Tamil festival words. Before we added it, Pongal was heard as கொங்கை and came out as "Congo".
+3. **Amazon Translate** translates it, with **custom terminology** for festival words. Without it, "கோலம்" (kolam) came out as "ball".
 4. **Amazon Polly** (Kajal, neural) speaks Hindi and Indian English. Polly has no Tamil, Kannada or Marathi voice, so those are spoken with OpenAI TTS.
-5. **Amazon Bedrock** (Nova Lite) writes a short title for each of her stories for the storybook.
+5. **Story titles.** Each of her answers gets a short chapter title for the storybook. The code tries **Amazon Bedrock** (Nova Lite) first. On our account Bedrock returned "Operation not allowed" (model access wasn't enabled in time), so the live demo's titles come from OpenAI `gpt-4o-mini` as a fallback.
 6. **Amazon S3** keeps her original recording and the spoken translation, privately, served by presigned links.
 7. **Amazon DynamoDB** stores every turn of a gathering. The storybook is a single query.
 
@@ -45,7 +47,9 @@ Where each AWS service is used:
 - **Transcribe streaming, with batch fallback:** `stream_to_text` and `speech_to_text`.
 - **Translate:** `_finish`.
 - **Polly:** `text_to_speech`.
-- **Bedrock, Nova Lite:** `story_title`.
+- **Bedrock, Nova Lite, with an OpenAI fallback:** `story_title`.
+- **Transcribe custom vocabulary:** `scripts/create_vocabulary.py`.
+- **Translate custom terminology:** `terminology`.
 - **S3:** `template.yaml`, `Recordings`.
 - **DynamoDB:** `template.yaml`, `Turns` (partition key = gathering, sort key = time), plus the cost meter.
 - **SSM Parameter Store:** the OpenAI key as a SecureString.
@@ -54,8 +58,8 @@ Where each AWS service is used:
 
 ### Built to be left running safely
 
-- **Cost guard.** The link is public, so each turn adds its estimated Transcribe, Translate, Polly and Bedrock cost to one atomic DynamoDB counter. At $12 new turns are politely refused. A 30-second turn costs about $0.02.
-- **Self-destruct.** At `ExpiryAt` (27 Dec 2026, 20:00 IST) an EventBridge Scheduler job runs a cleanup Lambda. It empties and deletes the buckets, deletes the OpenAI key and the deployer IAM user, then deletes the stack. The cleanup role itself has to outlive the deletion, so it is stripped of every permission at the end and left empty (delete it with `aws iam delete-role`). S3 lifecycle rules and an IAM time condition are backstops.
+- **Cost guard.** The link is public, so each turn adds its estimated Transcribe, Translate, Polly and title cost to one atomic DynamoDB counter. At $12 new turns are politely refused. A 30-second turn costs about $0.02.
+- **Self-destruct.** At `ExpiryAt` (27 Dec 2026, 20:00 IST) an EventBridge Scheduler job runs a cleanup Lambda. It empties and deletes the buckets, deletes the Tamil vocabulary, the terminologies, the OpenAI key and the deployer IAM user, then deletes the stack. The cleanup role itself has to outlive the deletion, so it is stripped of every permission at the end and left empty (delete it with `aws iam delete-role`). S3 lifecycle rules and an IAM time condition are backstops.
 - **Least privilege.** Each Lambda role can touch only its own bucket, table and parameter.
 
 ## Tested
@@ -106,3 +110,10 @@ The deploy prints `AppUrl`. Open it on a phone, allow the microphone, pick the e
 
 - A family voice, so the translation sounds like her (Polly custom voices, with her consent).
 - Voices for the five text-only languages as they become available.
+
+## Measured on the live deployment (20 Dec 2026)
+
+- **Real Hindi speech, 8.8 s of audio:** transcribed with streaming, translated, spoken back and titled in about 6–9 s end to end.
+- **Real Tamil speech, about 10 s of audio:** done in about 4–6 s. Streaming transcription took 3.4–4.1 s.
+- **Question card to Hindi** (Polly): 0.6–0.9 s. **To Tamil** (OpenAI voice): about 2 s.
+- **Cleanup dry run:** lists both buckets, the vocabulary, both terminologies, the OpenAI key, the deployer user and the stack. The schedule is enabled.

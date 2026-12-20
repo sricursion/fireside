@@ -28,12 +28,12 @@ Voiceover: "Translation apps forget the moment the call ends. Fireside keeps it.
 
 **1:55-2:35 Built on AWS: where AWS fits**
 Show `docs/architecture.svg` full screen and highlight each box as you name it.
-Voiceover: "Each turn is one Lambda. Amazon Transcribe streaming turns her Tamil into text, Amazon Translate translates it, and Amazon Polly speaks it. Bedrock's Nova Lite titles each story. Her recording goes to S3, and every turn goes to DynamoDB, which is the storybook. It's one SAM template, with a cost meter, and it deletes itself on results day."
+Voiceover: "Each turn is one Lambda. Amazon Transcribe streaming, with a custom vocabulary so it hears 'Pongal' and 'kolam', turns her Tamil into text. Amazon Translate, with custom festival terminology, translates it, and Amazon Polly speaks it. Her recording goes to S3, and every turn goes to DynamoDB, which is the storybook. It's one SAM template, with a cost meter, and it deletes itself on results day."
 Quick cuts:
 - The CloudWatch log line `stt=streaming lang=ta secs=...`
 - The DynamoDB table with turns in it
 - `template.yaml` scrolling
-Caption: "Transcribe, Translate, Polly, Bedrock, Lambda, S3, DynamoDB, Scheduler. One SAM template."
+Caption: "Transcribe, Translate, Polly, Lambda, S3, DynamoDB, Scheduler. One SAM template."
 
 **2:35-2:50 Close**
 Caption: "10 Indian languages. Built for Winter Hacks."
