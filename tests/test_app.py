@@ -71,7 +71,8 @@ class FiresideTest(unittest.TestCase):
         self.bedrock = mock.Mock()
         def converse(**kw):  # titles get a title; translations get a recognisable translation
             sys_text = kw["system"][0]["text"]
-            out = "Kolam at dawn." if "title" in sys_text else "LLM: On Pongal morning we woke early and drew a big kolam together."
+            out = ("Kolam at dawn." if "title" in sys_text else
+                   "LLM: " + kw["messages"][0]["content"][0]["text"] + " (told to the whole family, gathered round)")
             return {"output": {"message": {"content": [{"text": out}]}}}
         self.bedrock.converse.side_effect = converse
         patches = [
