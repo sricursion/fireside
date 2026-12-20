@@ -353,8 +353,14 @@ refresh();
 let ctx, node, srcNode, stream, buf = [], active = null, rate = 48000, t0 = 0, timer = null;
 const WORKLET = `class R extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c){this.port.postMessage(c.slice(0))}return true}}registerProcessor('r',R)`;
 async function start(who) {
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  // Create and resume the audio context inside the tap, before any await: browsers suspend
+  // contexts created after the permission prompt, and a suspended context records nothing.
   ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const resumed = ctx.resume();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    await resumed;
+  } catch (e) { ctx.close(); throw e; }
   rate = ctx.sampleRate;
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
   srcNode = ctx.createMediaStreamSource(stream);
