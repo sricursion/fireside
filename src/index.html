@@ -76,6 +76,8 @@
   .turn.young::before { right:-14px; background:var(--young); box-shadow:0 0 0 4px rgba(143,196,214,.16); }
   .who { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); }
   .heard { margin:6px 0 4px; color:var(--muted); }
+  .heard, .said, #sheet .bigq, .entry p { overflow-wrap:anywhere; }  /* long Tamil words must wrap on narrow phones */
+  html, body { overflow-x:hidden; }
   .said { margin:2px 0 4px; font:400 22px/1.35 var(--serif); }
   .turn.young .said { font-size:25px; }  /* the elder reads this one */
   .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
@@ -313,7 +315,8 @@ for (const id of FIELDS) {
   const v = localStorage.getItem('fireside-' + id); if (v) $(id).value = v;
   $(id).addEventListener('change', () => { localStorage.setItem('fireside-' + id, $(id).value); refresh(); });
 }
-if (!localStorage.getItem('fireside-setup-done')) $('setup').open = true;
+// A shared gathering link (?sid=...) is already set up, so only first-time visitors see the setup panel open.
+if (!localStorage.getItem('fireside-setup-done') && !params.get('sid')) $('setup').open = true;
 $('setup').addEventListener('toggle', () => { if (!$('setup').open) localStorage.setItem('fireside-setup-done', '1'); });
 
 function occ() { const o = $('occasion'); return o.options[o.selectedIndex].text; }

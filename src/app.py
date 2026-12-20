@@ -24,7 +24,10 @@ OPENAI_PARAM = os.environ.get("OPENAI_PARAM", "")
 BUDGET_USD = float(os.environ.get("BUDGET_USD", "12"))
 VOCAB_TA = os.environ.get("VOCAB_TA", "")  # Transcribe custom vocabulary: Pongal, kolam, ...
 
-s3 = boto3.client("s3")
+REGION = os.environ.get("AWS_REGION", "ap-south-1")
+# Regional endpoint + SigV4: presigned links from the global endpoint fail for ap-south-1 buckets.
+s3 = boto3.client("s3", region_name=REGION, endpoint_url=f"https://s3.{REGION}.amazonaws.com",
+                  config=Config(signature_version="s3v4"))
 transcribe = boto3.client("transcribe")
 translate = boto3.client("translate")
 polly = boto3.client("polly")
